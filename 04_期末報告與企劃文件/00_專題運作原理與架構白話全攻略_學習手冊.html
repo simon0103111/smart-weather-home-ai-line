@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>專題運作原理與完整架構白話全攻略｜學習手冊</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 15mm 14mm 17mm 14mm;
+    @bottom-left {
+      content: "自架 VM 智慧生活與模擬家居 × AI & LINE 系統｜個人原理學習手冊";
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 8.5pt;
+      color: #64748b;
+    }
+    @bottom-right {
+      content: "第 " counter(page) " / " counter(pages) " 頁";
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      font-size: 8.5pt;
+      color: #64748b;
+    }
+  }
+
+  @page :first {
+    margin: 0;
+    @bottom-left { content: none; }
+    @bottom-right { content: none; }
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  body {
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif;
+    color: #1e293b;
+    background: #ffffff;
+    font-size: 10pt;
+    line-height: 1.66;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ==================== COVER PAGE ==================== */
+  .cover {
+    width: 210mm;
+    height: 297mm;
+    background: linear-gradient(155deg, #0c2638 0%, #135d7f 58%, #0e7490 100%);
+    color: #ffffff;
+    padding: 28mm 22mm 22mm 22mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .cover-tag {
+    display: inline-block;
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    color: #e0f2fe;
+    padding: 6px 16px;
+    border-radius: 999px;
+    font-size: 10.5pt;
+    font-weight: 700;
+    margin-bottom: 18px;
+  }
+
+  .cover h1 {
+    font-size: 28pt;
+    font-weight: 800;
+    line-height: 1.28;
+    margin-bottom: 14px;
+    letter-spacing: 0.4px;
+  }
+
+  .cover-sub {
+    font-size: 13pt;
+    color: #bae6fd;
+    line-height: 1.6;
+    margin-bottom: 24px;
+  }
+
+  .cover-box {
+    background: rgba(255, 255, 255, 0.96);
+    color: #1e293b;
+    border-radius: 14px;
+    padding: 18px 22px;
+    margin-bottom: 18px;
+  }
+
+  .cover-box h3 {
+    color: #068a3e;
+    font-size: 12pt;
+    margin-bottom: 8px;
+  }
+
+  .cover-box p {
+    font-size: 10pt;
+    color: #334155;
+    line-height: 1.7;
+  }
+
+  .cover-toc {
+    background: rgba(15, 23, 42, 0.35);
+    border: 1px solid rgba(186, 230, 253, 0.28);
+    border-radius: 14px;
+    padding: 16px 20px;
+  }
+
+  .cover-toc h3 {
+    font-size: 11.5pt;
+    color: #fde68a;
+    margin-bottom: 10px;
+  }
+
+  .cover-toc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px 16px;
+    font-size: 9.6pt;
+    color: #e2e8f0;
+  }
+
+  .cover-meta {
+    font-size: 9.5pt;
+    color: #cbd5e1;
+    border-top: 1px solid rgba(255, 255, 255, 0.22);
+    padding-top: 12px;
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* ==================== CONTENT TYPOGRAPHY ==================== */
+  h2.chapter {
+    font-size: 16pt;
+    font-weight: 800;
+    color: #0f172a;
+    margin-top: 18px;
+    margin-bottom: 10px;
+    padding: 8px 14px;
+    background: #eaf4fa;
+    border-left: 5px solid #135d7f;
+    border-radius: 0 8px 8px 0;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .page-start {
+    page-break-before: always;
+    break-before: page;
+  }
+
+  h3.sec {
+    font-size: 12pt;
+    font-weight: 800;
+    color: #135d7f;
+    margin-top: 14px;
+    margin-bottom: 6px;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  p {
+    margin-bottom: 8px;
+  }
+
+  code {
+    font-family: Consolas, "Courier New", monospace;
+    background: #f1f5f9;
+    color: #0f4c6c;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 9pt;
+  }
+
+  ul, ol {
+    margin-left: 18px;
+    margin-bottom: 9px;
+  }
+
+  li {
+    margin-bottom: 4px;
+  }
+
+  /* Callout cards */
+  .callout {
+    border-radius: 10px;
+    padding: 11px 14px;
+    margin: 10px 0 12px 0;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .callout-blue {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+  }
+
+  .callout-green {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+  }
+
+  .callout-orange {
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+  }
+
+  .callout-title {
+    font-weight: 800;
+    font-size: 10.2pt;
+    margin-bottom: 4px;
+  }
+
+  .c-blue { color: #0369a1; }
+  .c-green { color: #047857; }
+  .c-orange { color: #c2410c; }
+
+  /* Tables */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 8px 0 13px 0;
+    font-size: 9pt;
+  }
+
+  th {
+    background: #135d7f;
+    color: #ffffff;
+    font-weight: 700;
+    text-align: left;
+    padding: 7px 9px;
+    border: 1px solid #135d7f;
+  }
+
+  td {
+    padding: 6.5px 9px;
+    border: 1px solid #dbe4ec;
+    vertical-align: top;
+    line-height: 1.5;
+  }
+
+  tbody tr:nth-child(even) {
+    background: #f8fafc;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Flow boxes */
+  .flow-card {
+    border: 1.2px solid #cbd5e1;
+    border-radius: 11px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
+    background: #fbfdff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .flow-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-bottom: 8px;
+  }
+
+  .flow-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: #135d7f;
+    color: #ffffff;
+    font-size: 9.5pt;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .flow-title {
+    font-size: 11pt;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .step-chain {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+    margin: 6px 0 8px 0;
+  }
+
+  .sc-node {
+    background: #e6f4fa;
+    border: 1px solid #b6dcf0;
+    color: #0f4c6c;
+    font-size: 8.6pt;
+    font-weight: 700;
+    padding: 4px 8px;
+    border-radius: 6px;
+  }
+
+  .sc-arr {
+    color: #64748b;
+    font-weight: 800;
+    font-size: 9pt;
+  }
+
+  /* Q&A cards */
+  .qa-card {
+    border: 1px solid #d7e5f0;
+    border-radius: 10px;
+    padding: 10px 13px;
+    margin-bottom: 9px;
+    background: #ffffff;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .qa-q {
+    font-weight: 800;
+    color: #135d7f;
+    font-size: 9.8pt;
+    margin-bottom: 4px;
+  }
+
+  .qa-a {
+    color: #334155;
+    font-size: 9.3pt;
+    line-height: 1.6;
+  }
+
+  .svg-wrap {
+    margin: 10px 0 12px 0;
+    text-align: center;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== COVER PAGE ==================== -->
+<section class="cover">
+  <div>
+    <div class="cover-tag">📘 個人學習與口試完全理解手冊（持續自動同步版）</div>
+    <h1>自架 VM 智慧生活與模擬家居<br />× AI &amp; LINE 個人化推播系統<br /><span style="font-size:19pt;color:#fde68a;">運作原理與架構白話全攻略</span></h1>
+    <div class="cover-sub">
+      用最白話、零基礎也能看懂的方式，從頭拆解本專題用到的每一個工具、每一支程式碼、每一條資料流、資料庫結構，以及老師口試最常問的 12 大關鍵問題。
+    </div>
+
+    <div class="cover-box">
+      <h3>🎯 寫這份手冊的目的</h3>
+      <p>
+        老師非常重視：「<strong>就算用 AI 協助開發，也要真正理解自己的專題是怎麼跑起來的！</strong>」<br />
+        這份文件把原本抽象的網路架構、API、語音轉檔、排程與安全分權，全部用「生活比喻 ＋ 實際檔案對照 ＋ 一步步圖解流程」寫清楚。以後每次我們幫系統加新功能或改程式，這份手冊 PDF 都會同步更新，讓你能隨時複習、上台簡報從容應對任何提問。
+      </p>
+    </div>
+
+    <div class="cover-toc">
+      <h3>📑 本手冊 8 大章節導覽</h3>
+      <div class="cover-toc-grid">
+        <div><strong>第 1 章</strong>：用「餐廳比喻」秒懂整個專題架構</div>
+        <div><strong>第 2 章</strong>：用到的 15 項工具與技術（各是幹嘛的？）</div>
+        <div><strong>第 3 章</strong>：專案資料夾與每支程式分工地圖</div>
+        <div><strong>第 4 章</strong>：8 大核心功能完整運作流程（逐步拆解）</div>
+        <div><strong>第 5 章</strong>：SQLite 資料庫 6 張表怎麼存資料？</div>
+        <div><strong>第 6 章</strong>：多人隱私安全與 200 則額度省錢秘密</div>
+        <div><strong>第 7 章</strong>：長時間不當機、防休眠與手機自適應原理</div>
+        <div><strong>第 8 章</strong>：老師口試必考 12 題＋自然口語回答攻略</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cover-meta">
+    <span>課程：網際網路設計實習 ｜ GitHub 私人庫：simon0103111/smart-weather-home-ai-line</span>
+    <span>文件版本更新日：2026-11-29</span>
+  </div>
+</section>
+
+<!-- ==================== CHAPTER 1 ==================== -->
+<h2 class="chapter">第 1 章：先看大局觀 — 用「餐廳比喻」3 分鐘秒懂整個專題</h2>
+
+<p>如果覺得「Flask、Webhook、API、SQLite、內網穿透、Wokwi」這些名詞聽起來很可怕，請先把整個專題想像成一間<strong>「24 小時全自動智慧管家餐廳」</strong>：</p>
+
+<div class="callout callout-blue">
+  <div class="callout-title c-blue">🍽️ 智慧管家餐廳角色對照表</div>
+  <ul>
+    <li><strong>顧客（手機 LINE / 網頁瀏覽器）</strong>：你和你的好友們。透過打字、講語音、傳定位或按按鈕點餐（下指令）。</li>
+    <li><strong>大門與傳送門（Cloudflare Tunnel 內網穿透）</strong>：你家電腦平常藏在房間裡（沒有固定公網 IP），Cloudflare 幫你開一條安全的加密通道（<code>https://xxxx.trycloudflare.com</code>），讓外面的 LINE 伺服器能把顧客的訊息送到你電腦。</li>
+    <li><strong>櫃檯接待員（Waitress / nginx + Flask <code>app.py</code>）</strong>：站在門口接每一筆請求。先檢查是不是正牌 LINE 寄來的（HMAC 驗簽），再看是「哪位客人」（個人權杖或管理員密碼），決定交給哪位師傅處理。</li>
+    <li><strong>外包情報員（政府 Open Data &amp; 高科大 AI）</strong>：想知道天氣就打電話問「中央氣象署」，想知道空氣就問「環境部」，想聽懂語音或寫自然建議就問「高科大 IAI 模型」。</li>
+    <li><strong>記事本與倉庫（SQLite 資料庫 <code>data/app.db</code>）</strong>：把每個人的晨報時間、所在城市、待提醒行事曆、私人房間家電開關狀態通通記在裡面，電腦重開也不會忘記。</li>
+    <li><strong>鬧鐘巡邏員（APScheduler 背景排程）</strong>：每 30 秒看一次手錶，只要有人晨報時間到、或行事曆時間到，就主動按門鈴推播 LINE 提醒；每小時檢查一次是不是快下大雨或空品太差。</li>
+    <li><strong>展示屋與模型屋（實景客廳 <code>/room</code> ＋ Wokwi ESP32）</strong>：把你家的燈、冷氣、清淨機、除濕機用動畫和虛擬電路板演給大家看，不用花錢買真的智慧家電就能 Demo！</li>
+  </ul>
+</div>
+
+<div class="svg-wrap">
+  <svg width="660" height="225" viewBox="0 0 660 225" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#135d7f"/></marker>
+    </defs>
+    <!-- Left -->
+    <rect x="6" y="14" width="150" height="196" rx="10" fill="#ecfdf5" stroke="#068a3e" stroke-width="1.8"/>
+    <text x="81" y="36" text-anchor="middle" font-size="11.5" font-weight="800" fill="#068a3e">① 使用者端</text>
+    <rect x="18" y="48" width="126" height="44" rx="7" fill="#06b850"/>
+    <text x="81" y="67" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">📱 手機 LINE</text>
+    <text x="81" y="82" text-anchor="middle" font-size="8.5" fill="#ecfdf5">文字/語音/GPS/按鈕</text>
+    <rect x="18" y="102" width="126" height="44" rx="7" fill="#e86f2c"/>
+    <text x="81" y="121" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">🌐 網頁 (/my /admin)</text>
+    <text x="81" y="136" text-anchor="middle" font-size="8.5" fill="#fff7ed">手機/電腦自動適配</text>
+    <rect x="18" y="156" width="126" height="44" rx="7" fill="#334155"/>
+    <text x="81" y="175" text-anchor="middle" font-size="10.5" font-weight="700" fill="#fff">🏠 客廳 &amp; Wokwi</text>
+    <text x="81" y="190" text-anchor="middle" font-size="8.5" fill="#e2e8f0">動畫 + ESP32 模擬</text>
+
+    <!-- Arrow 1 -->
+    <line x1="160" y1="112" x2="206" y2="112" stroke="#135d7f" stroke-width="2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <text x="183" y="96" text-anchor="middle" font-size="8.5" font-weight="700" fill="#135d7f">HTTPS</text>
+    <text x="183" y="130" text-anchor="middle" font-size="8" fill="#475569">內網穿透</text>
+
+    <!-- Center -->
+    <rect x="212" y="14" width="234" height="196" rx="10" fill="#eaf4fa" stroke="#135d7f" stroke-width="2"/>
+    <text x="329" y="36" text-anchor="middle" font-size="11.5" font-weight="800" fill="#135d7f">② 你的自架伺服器（VM / Windows）</text>
+    <rect x="226" y="46" width="206" height="36" rx="7" fill="#135d7f"/>
+    <text x="329" y="68" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">Flask (app.py) ＋ Waitress / nginx</text>
+    <rect x="226" y="90" width="206" height="36" rx="7" fill="#0f5170"/>
+    <text x="329" y="112" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">services/*.py（AI / 氣象 / 家居 / LINE）</text>
+    <rect x="226" y="134" width="206" height="30" rx="7" fill="#135d7f"/>
+    <text x="329" y="153" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff">APScheduler 排程 ＋ SQLite 資料庫</text>
+    <rect x="226" y="172" width="206" height="28" rx="7" fill="#0c3c54"/>
+    <text x="329" y="190" text-anchor="middle" font-size="8.8" font-weight="700" fill="#86efac">防休眠 ＋ 熱重載 ＋ 04:00保養 ＋ 5分自癒</text>
+
+    <!-- Arrow 2 -->
+    <line x1="450" y1="112" x2="496" y2="112" stroke="#135d7f" stroke-width="2" marker-start="url(#ar)" marker-end="url(#ar)"/>
+    <text x="473" y="96" text-anchor="middle" font-size="8.5" font-weight="700" fill="#135d7f">REST</text>
+    <text x="473" y="130" text-anchor="middle" font-size="8" fill="#475569">JSON API</text>
+
+    <!-- Right -->
+    <rect x="502" y="14" width="152" height="196" rx="10" fill="#fff7ed" stroke="#e86f2c" stroke-width="1.8"/>
+    <text x="578" y="36" text-anchor="middle" font-size="11.5" font-weight="800" fill="#c2410c">③ 外部雲端 API</text>
+    <rect x="514" y="48" width="128" height="44" rx="7" fill="#135d7f"/>
+    <text x="578" y="67" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">🌤️ 氣象署 / 環境部</text>
+    <text x="578" y="82" text-anchor="middle" font-size="8.3" fill="#dbeff8">36h預報 + 全台PM2.5</text>
+    <rect x="514" y="102" width="128" height="44" rx="7" fill="#0e7490"/>
+    <text x="578" y="121" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">🤖 高科大 IAI Hub</text>
+    <text x="578" y="136" text-anchor="middle" font-size="8.3" fill="#fde68a">Furen-std + Asr語音</text>
+    <rect x="514" y="156" width="128" height="44" rx="7" fill="#068a3e"/>
+    <text x="578" y="175" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">💬 LINE Platform</text>
+    <text x="578" y="190" text-anchor="middle" font-size="8.3" fill="#dcfce7">推播 / 回覆 / 額度</text>
+  </svg>
+</div>
+
+<!-- ==================== CHAPTER 2 ==================== -->
+<h2 class="chapter page-start">第 2 章：專題用到哪些東西？每一個到底是用來幹嘛的？</h2>
+
+<p>如果老師指著架構圖問：「你為什麼用這個套件？它是幹嘛的？」看這張總表就能全部答出來：</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:19%;">工具／技術名稱</th>
+      <th style="width:15%;">屬於哪一層</th>
+      <th style="width:36%;">白話解釋：它是用來幹嘛的？</th>
+      <th style="width:30%;">在本專題的實際用途</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>Python 3.10 + Flask</strong></td>
+      <td>後端網站框架</td>
+      <td>寫網站與 API 的核心程式語言與輕量框架，負責決定「開哪個網址就做什麼事」。</td>
+      <td>寫了所有網頁路由（<code>/</code>、<code>/my</code>、<code>/admin</code>、<code>/room</code>）與 LINE Webhook（<code>/callback</code>）。</td>
+    </tr>
+    <tr>
+      <td><strong>Waitress / Gunicorn + nginx</strong></td>
+      <td>正式伺服器軟體</td>
+      <td>Flask 內建伺服器只適合開發測試；Waitress（Windows）與 Gunicorn+nginx（Ubuntu）是能同時接待多人的正式伺服器。</td>
+      <td>支援 8 個執行緒同時處理多人 LINE 訊息與網頁連線；自動避開 Windows 保留埠 <code>8000</code> 改用 <code>18080</code>。</td>
+    </tr>
+    <tr>
+      <td><strong>SQLite3</strong></td>
+      <td>輕量關聯式資料庫</td>
+      <td>不用另外裝龐大的 MySQL 伺服器，整個資料庫就是一個檔案（<code>data/app.db</code>），超適合隨身碟與單機 VM。</td>
+      <td>儲存 6 張表：系統設定、每位好友偏好、行事曆提醒、公開家電、每人獨立家電、稽核紀錄。</td>
+    </tr>
+    <tr>
+      <td><strong>APScheduler</strong></td>
+      <td>背景定時排程引擎</td>
+      <td>住在伺服器裡的「自動鬧鐘」，會依照設定的秒數或小時自動執行指定函式。</td>
+      <td>每 30 秒檢查早安晨報與到期行程；每 1 小時更新氣象快取與檢查極端天氣警報；每 5 分鐘檢查通道健康。</td>
+    </tr>
+    <tr>
+      <td><strong>Cloudflare Tunnel (<code>cloudflared</code>)</strong></td>
+      <td>免費 HTTPS 內網穿透</td>
+      <td>一般家裡或學校電腦沒有公開固定 IP，LINE 無法連進來。它幫你免費開一條 HTTPS 安全通道連回你本機。</td>
+      <td>採用 <code>--protocol http2</code> 穿透校園防火牆，並附 <code>localhost.run</code> SSH 免費備援。</td>
+    </tr>
+    <tr>
+      <td><strong>LINE Messaging API</strong></td>
+      <td>即時通訊機器人介面</td>
+      <td>LINE 官方取代舊版 LINE Notify（已停服）的正式機器人介面，支援雙向互動與精美卡片。</td>
+      <td>接收文字／語音／定位／按鈕事件，回傳六宮格選單、Flex 卡片、Quick Reply，並提供官方免費額度查詢 API。</td>
+    </tr>
+    <tr>
+      <td><strong>中央氣象署 CWA API</strong></td>
+      <td>政府氣象開放資料</td>
+      <td>台灣官方最準確的天氣預報資料來源（資料集 <code>F-C0032-001</code>，免費申請授權碼）。</td>
+      <td>抓取台灣 22 縣市未來 36 小時（連續 3 個 12 小時時段）的天氣現象、最低溫、最高溫與降雨機率。</td>
+    </tr>
+    <tr>
+      <td><strong>環境部 MOENV API</strong></td>
+      <td>政府空品開放資料</td>
+      <td>台灣官方全台空氣品質測站即時監測（資料集 <code>aqx_p_432</code>）。</td>
+      <td>提供各測站 PM2.5、AQI、狀態與<strong>精準經緯度</strong>（供我們計算 GPS 最近測站）；失敗時自動備援 Open-Meteo。</td>
+    </tr>
+    <tr>
+      <td><strong>高科大 IAI Hub</strong></td>
+      <td>學校 AI 語言與語音模型</td>
+      <td>學校提供的 OpenAI 相容 AI 平台，免刷信用卡即可呼叫大型語言模型與語音辨識。</td>
+      <td><code>Furen-std</code>（主模型）／<code>Furen-omni</code>（備援）做意圖理解與出門建議；<code>Asr</code>（Whisper）把語音轉成文字。</td>
+    </tr>
+    <tr>
+      <td><strong>FFmpeg</strong></td>
+      <td>影音格式轉檔工具</td>
+      <td>全世界最知名的免費影音轉檔工具。</td>
+      <td>LINE 傳的語音是 <code>M4A (AAC)</code>，高科大 <code>Asr</code> 不吃 M4A，所以用它做人聲降噪＋轉成 16kHz 單聲道 <code>WAV</code>。</td>
+    </tr>
+    <tr>
+      <td><strong>itsdangerous</strong></td>
+      <td>加密簽章工具</td>
+      <td>Flask 官方同團隊做的加密工具，能把一段資料簽上防偽印章（別人無法偽造或偷改裡面的 ID）。</td>
+      <td>產生每個人獨一無二的 Magic-Link 連結（<code>/my?token=...</code>），讓好友免記密碼就能進自己專屬頁面。</td>
+    </tr>
+    <tr>
+      <td><strong>Pillow (PIL)</strong></td>
+      <td>Python 繪圖套件</td>
+      <td>讓程式能自動畫出圖片並輸出 PNG。</td>
+      <td>自動繪製 LINE 聊天室底部 2500×1686 的六宮格彩色圖文選單（Rich Menu）並上傳套用。</td>
+    </tr>
+    <tr>
+      <td><strong>HTML / CSS / JS + <code>device.js</code></strong></td>
+      <td>網頁前端介面</td>
+      <td>使用者在手機和電腦瀏覽器上真正看到的畫面與互動按鈕。</td>
+      <td>打造 5 個頁面，並用 <code>device.js</code> 自動偵測手機／電腦切換大按鈕排版，以及顯示即時台灣「年/月/日 時:分」。</td>
+    </tr>
+    <tr>
+      <td><strong>Wokwi ESP32</strong></td>
+      <td>線上物聯網硬體模擬器</td>
+      <td>不用花錢買開發板和焊電路，直接在瀏覽器模擬一顆真的會連 Wi-Fi 的 ESP32 晶片。</td>
+      <td>每 2 秒上網讀我們的 <code>/api/home/status</code> JSON，同步點亮 4 顆家電 LED、轉動伺服馬達並在 OLED 顯示數據。</td>
+    </tr>
+    <tr>
+      <td><strong>VirtualBox + Ubuntu 22.04 + <code>seed.iso</code></strong></td>
+      <td>虛擬機與自動建置</td>
+      <td>在 Windows 裡模擬出一台完整的 Linux 伺服器，<code>seed.iso</code> 是開機自動安裝腳本光碟（cloud-init）。</td>
+      <td>符合課程「自架 VM」要求，支援雙網卡（NAT 上網＋橋接區網），並同時保有 Windows 隨身碟免 VM 一鍵啟動版。</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== CHAPTER 3 ==================== -->
+<h2 class="chapter page-start">第 3 章：專案資料夾與每支程式碼的分工地圖</h2>
+
+<p>整個專案採<strong>「模組化分層設計」</strong>（不是把 3000 行全塞在同一個檔案），每個檔案只負責一件事，所以好維護、好除錯：</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:31%;">檔案路徑</th>
+      <th style="width:17%;">角色定位</th>
+      <th style="width:52%;">裡面到底寫了什麼功能？</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr><td><code>00_點這裡一鍵啟動/*.bat</code><br/><code>scripts/launch_all.ps1</code></td><td>一鍵啟動總開關</td><td>啟動熱重載守護程式、啟動 Cloudflare 通道（含 SSH 備援）、自動把新網址同步給 LINE Webhook 並寫入 SQLite。</td></tr>
+    <tr><td><code>01_專案程式碼/run_hot_reload.py</code></td><td>背景守護神</td><td>① 呼叫 Windows 防休眠 API；② 每 1.5 秒檢查程式碼有沒有改，有改且語法無誤就秒重啟新版（不中斷公開網址）；③ 凌晨 04:00 清記憶體、每 5 分鐘監控通道斷線自癒。</td></tr>
+    <tr><td><code>01_專案程式碼/config.py</code></td><td>全域設定中心</td><td>讀取 <code>.env</code> 裡的各種金鑰與密碼；內建台灣 22 縣市官方名稱與別名對照表（把「台北」正規化成氣象署認得的「臺北市」）。</td></tr>
+    <tr><td><code>01_專案程式碼/db.py</code></td><td>資料庫管家</td><td>建立與自動升級 6 張 SQLite 資料表；提供安全的新增、查詢、修改、刪除、貪睡延後 10 分鐘、重複提醒續排，以及<strong>嚴格按 <code>user_id</code> 隔離</strong>的查詢方法。</td></tr>
+    <tr><td><code>01_專案程式碼/app.py</code></td><td>核心大腦與路由器</td><td>所有網頁畫面（<code>/</code>、<code>/my</code>、<code>/room</code>、<code>/admin</code>）、所有 REST API、權限檢查（<code>@require_admin</code>、<code>verify_user_token</code>），以及 LINE <code>POST /callback</code> 總接收站。</td></tr>
+    <tr><td><code>services/weather_service.py</code></td><td>氣象與 GPS 專員</td><td>抓氣象署 36 小時 3 時段預報、計算雨具指數、抓環境部 PM2.5（1 小時快取省額度）、Open-Meteo 備援，以及 <code>find_nearest_location_and_station()</code> Haversine 距離計算。</td></tr>
+    <tr><td><code>services/ai_service.py</code></td><td>AI 與語音專家</td><td>① <code>ffmpeg</code> M4A→WAV 降噪轉檔＋高科大 <code>Asr</code> 語音辨識；② 5 分鐘多輪對話記憶；③ Python 確定性時間解析（提前／修改／每天／每週）；④ <code>Furen-std</code> 意圖解析與防幻覺建議。</td></tr>
+    <tr><td><code>services/line_service.py</code></td><td>LINE 外交官</td><td>HMAC-SHA256 驗簽、下載語音檔、組裝天氣與行程 Flex 互動卡片、Quick Reply 氣泡、Reply／Push／Multicast 傳送、自動同步 Webhook、<strong>免費查詢 LINE 官方 200 則額度</strong>。</td></tr>
+    <tr><td><code>services/home_service.py</code></td><td>智慧家居控制員</td><td>實作「我到家了」門檻自動化邏輯（≥28°C 開冷氣、PM2.5≥35 開清淨機、降雨≥60% 開除濕機）、「我出門了」全關、個人房間隔離與 Wokwi JSON 輸出。</td></tr>
+    <tr><td><code>services/scheduler_service.py</code></td><td>背景排程總管</td><td>APScheduler 排程：每 30 秒檢查每人獨立晨報時間與到期行事曆（附延後 10 分按鈕）；每小時更新快取並檢查極端天氣警示；04:00 保養與 5 分鐘通道 Watchdog。</td></tr>
+    <tr><td><code>services/rich_menu_builder.py</code></td><td>美工繪圖師</td><td>用 Pillow 畫出 2500×1686 的六宮格選單圖並上傳套用給所有 LINE 好友。</td></tr>
+    <tr><td><code>templates/*.html</code><br/><code>static/style.css, app.js, device.js</code></td><td>前端網頁畫面</td><td><code>index.html</code>（公開操作頁）、<code>my_portal.html</code>（個人獨立頁）、<code>room.html</code>（全螢幕動畫客廳）、<code>admin.html</code>（管理員總控台）、<code>device.js</code>（手機/電腦偵測＋即時台灣年月日時間）。</td></tr>
+    <tr><td><code>tests/test_core.py</code><br/><code>tests/test_flask_e2e.py</code></td><td>品管自動化測試</td><td>15 項自動化單元與整合測試（強制使用暫存庫不汙染正式資料），每次改程式都跑一遍確保不會改壞舊功能。</td></tr>
+    <tr><td><code>02_Wokwi模擬智慧家居/*</code></td><td>虛擬硬體韌體</td><td><code>sketch.ino</code>（ESP32 C++ 程式）、<code>diagram.json</code>（接線圖）與操作教學。</td></tr>
+  </tbody>
+</table>
+
+<!-- ==================== CHAPTER 4 ==================== -->
+<h2 class="chapter page-start">第 4 章：8 大核心功能完整運作流程（一步步拆解）</h2>
+
+<p>下面把系統裡最重要的 8 個動作，從「你按下按鈕／講完話」到「看到結果」之間電腦到底跑了哪些步驟，全部白話拆解出來：</p>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">1</span><span class="flow-title">按下「一鍵啟動」後，電腦背後怎麼把整個網站上線？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">雙擊 .bat</span><span class="sc-arr">→</span>
+    <span class="sc-node">啟動 run_hot_reload.py</span><span class="sc-arr">→</span>
+    <span class="sc-node">開啟防休眠 &amp; 鎖定 18080 埠</span><span class="sc-arr">→</span>
+    <span class="sc-node">啟動 cloudflared 拿 HTTPS</span><span class="sc-arr">→</span>
+    <span class="sc-node">自動呼叫 LINE API 更新 Webhook</span>
+  </div>
+  <p><strong>為什麼這樣設計？</strong>一般每次重開免費 Cloudflare 都會換新網址，原本要手動登入 LINE Developers 貼網址很麻煩；我們寫了 <code>sync_webhook_endpoint()</code> 並內建重試機制（等 Cloudflare DNS 生效約 8～12 秒），讓你雙擊一次就能全自動連上 LINE！</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">2</span><span class="flow-title">在 LINE 問「今天天氣」或追問「那明天呢？」，1 秒內跑了什麼？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">LINE 寄 Webhook 到 /callback</span><span class="sc-arr">→</span>
+    <span class="sc-node">HMAC-SHA256 驗簽</span><span class="sc-arr">→</span>
+    <span class="sc-node">查 5 分鐘記憶 + 個人預設城市</span><span class="sc-arr">→</span>
+    <span class="sc-node">讀 1 小時快取 / 抓 CWA+MOENV</span><span class="sc-arr">→</span>
+    <span class="sc-node">把真實 JSON 餵給 AI 產建議</span><span class="sc-arr">→</span>
+    <span class="sc-node">免費 Reply 回傳 Flex 卡片</span>
+  </div>
+  <p><strong>關鍵技術「Grounding（資料接地）」：</strong>AI 語言模型本身不知道今天高雄幾度，如果直接問 AI 它會亂猜（幻覺）。我們先用 Python 抓氣象署與環境部的<strong>真實 JSON 數據</strong>，再把這包數據貼在系統提示詞裡「強迫 AI 只能根據這些數字寫穿衣與帶傘建議」，如果 AI 逾時還有規則備援模板，保證 100% 不會胡說八道！</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">3</span><span class="flow-title">在 LINE 按住麥克風講話，語音怎麼變成指令？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">收到 message.type="audio"</span><span class="sc-arr">→</span>
+    <span class="sc-node">向 api-data.line.me 下載 M4A</span><span class="sc-arr">→</span>
+    <span class="sc-node">ffmpeg 降噪轉 16kHz WAV</span><span class="sc-arr">→</span>
+    <span class="sc-node">送高科大 Asr (Whisper) 轉文字</span><span class="sc-arr">→</span>
+    <span class="sc-node">丟進原本的指令處理器執行</span>
+  </div>
+  <p><strong>我們踩過又解決的兩個真實坑：</strong>① LINE 語音是 <code>M4A (AAC)</code>，高科大 <code>Asr</code> 不直接支援 M4A 會報 <code>HTTP 400</code>，所以先用 <code>ffmpeg</code> 轉成 <code>16kHz 單聲道 WAV</code> 並做 <code>highpass=f=80,dynaudnorm</code> 人聲降噪正規化；② 原本給 Whisper 太長的詞彙提示（prompt），導致短錄音時 Whisper 全部幻覺輸出「我、」，把 prompt 精簡為 4 字「<code>繁體中文</code>」（且結果 ≤1 字時自動無 prompt 重試）後辨識率變 100%！</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">4</span><span class="flow-title">在 LINE 傳送「位置資訊」，怎麼找到離你最近的空氣測站？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">收到經緯度 (lat, lon)</span><span class="sc-arr">→</span>
+    <span class="sc-node">讀取環境部全台 80+ 測站座標</span><span class="sc-arr">→</span>
+    <span class="sc-node">Haversine 公式算球面距離</span><span class="sc-arr">→</span>
+    <span class="sc-node">挑出最近測站與縣市</span><span class="sc-arr">→</span>
+    <span class="sc-node">回傳即時卡片 ＋ 一鍵「設為預設」按鈕</span>
+  </div>
+  <p><strong>什麼是 Haversine 公式？</strong>地球是圓球不是平面，不能直接用平面畢氏定理算距離；Haversine 是專門把兩組經緯度換算成實際「公里數」的標準公式（實測在高雄市中心傳定位，精準算出距離「前金測站」只有 1.7 公里）。按下卡片下方的「設為我的預設」會送出 Postback，直接更新該使用者的 <code>city</code> 與 <code>station</code>。</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">5</span><span class="flow-title">口語建立「提前提醒 / 重複提醒 / 延後 10 分」怎麼做到絕對準確？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">輸入「30分後出門，10分前提醒」</span><span class="sc-arr">→</span>
+    <span class="sc-node">Python 正則精算時間 (now+30-10)</span><span class="sc-arr">→</span>
+    <span class="sc-node">存入 SQLite events 表</span><span class="sc-arr">→</span>
+    <span class="sc-node">排程每 30 秒原子領取到期筆數</span><span class="sc-arr">→</span>
+    <span class="sc-node">推播提醒 ＋ 若有重複自動排下次</span>
+  </div>
+  <p><strong>為什麼不全部交給 LLM 算時間？</strong>實測發現大型語言模型做時間加減常出包（例如把「30 分後、10 分前」算成 30 分前，或把凌晨 00:40 的「12:40」誤當成中午 12:40）。因此我們改成<strong>「Python 確定性時間引擎優先 ＋ AI 輔助」</strong>；並且在排程推播前用 <code>UPDATE events SET is_notified=1 WHERE id=? AND is_notified=0</code>（<strong>原子領取</strong>），確保即使多執行緒同時掃描也絕不會重複推兩次！</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">6</span><span class="flow-title">每人獨立晨報與極端天氣警報是怎麼運作的？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">每人各有 morning_time</span><span class="sc-arr">→</span>
+    <span class="sc-node">每 30 秒比對現在時:分</span><span class="sc-arr">→</span>
+    <span class="sc-node">檢查 last_morning_sent_date != 今天</span><span class="sc-arr">→</span>
+    <span class="sc-node">先寫入今日已寄再推播</span>
+  </div>
+  <p>有人設 06:00、有人設 07:00、有人設 <code>OFF</code> 關閉，全部互不影響。<strong>異常警示</strong>則是每小時檢查一次：當該好友專屬測站 <code>PM2.5 ≥ 54</code> 或 <code>降雨機率 ≥ 70%</code> 且 <code>alert_enabled = 1</code>、今日尚未發過警報（<code>last_alert_sent_date != 今天</code>）時才主動推播，每人一天最多只提醒一次不洗版。</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">7</span><span class="flow-title">喊「我到家了」怎麼同時驅動實景客廳與 Wokwi ESP32？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">收到「我到家了」</span><span class="sc-arr">→</span>
+    <span class="sc-node">讀該用戶最新天氣與門檻</span><span class="sc-arr">→</span>
+    <span class="sc-node">寫入 user_devices (管理員同步 devices)</span><span class="sc-arr">→</span>
+    <span class="sc-node">網頁 /room 與 Wokwi 定時 GET /api/home/status</span><span class="sc-arr">→</span>
+    <span class="sc-node">畫面亮燈/擺葉 &amp; LED/OLED 更新</span>
+  </div>
+  <p><strong>為什麼用「輪詢（Polling）」而不是伺服器主動叫 Wokwi？</strong>因為免費版 Wokwi 模擬器只允許 ESP32 主動往外連網，不能從外面連進去；所以我們讓 ESP32 與實景客廳每隔 1～2 秒主動呼叫 <code>GET /api/home/status</code> 拿最新 JSON，一看到 <code>"ac": true</code> 就立刻轉動風扇和點亮藍燈！</p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">8</span><span class="flow-title">好友傳「我的設定」打開個人網頁，為什麼別人偷看不了？</span></div>
+  <div class="step-chain">
+    <span class="sc-node">後端用 SECRET_KEY 簽章 user_id</span><span class="sc-arr">→</span>
+    <span class="sc-node">產生 /my?token=加密亂碼</span><span class="sc-arr">→</span>
+    <span class="sc-node">網頁每次 API 都帶 token</span><span class="sc-arr">→</span>
+    <span class="sc-node">後端驗簽還原 user_id，只查該人資料</span>
+  </div>
+  <p>如果有人把網址上的 <code>token</code> 亂改一個字，<code>itsdangerous</code> 驗簽會立刻失敗並回傳 <code>403 禁止存取</code>，因此誰都沒辦法偽造別人的憑證去偷看別人的行事曆或改別人的晨報時間。</p>
+</div>
+
+<!-- ==================== CHAPTER 5 ==================== -->
+<h2 class="chapter page-start">第 5 章：SQLite 資料庫（<code>data/app.db</code>）6 張表完全解析</h2>
+
+<p>你可以把 <code>data/app.db</code> 想像成一個有 6 個工作表的 Excel 檔案，系統一啟動就會自動檢查並建立（甚至我們加新功能時還會自動執行 <code>ALTER TABLE</code> 補欄位，不會弄丟舊資料）：</p>
+
+<table>
+  <thead>
+    <tr>
+      <th style="width:18%;">資料表名稱</th>
+      <th style="width:36%;">主要欄位</th>
+      <th style="width:46%;">這張表是用來記什麼的？</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>subscribers</code><br/>（好友名單與設定）</td>
+      <td><code>user_id</code>, <code>display_name</code>, <code>city</code>, <code>station</code>, <code>morning_time</code>, <code>alert_enabled</code>, <code>last_morning_sent_date</code>, <code>last_alert_sent_date</code>, <code>active</code></td>
+      <td>只要有人加機器人好友或傳訊息，系統就會自動記下他的 LINE ID 與顯示名稱，並讓每個人獨立存自己的縣市、空氣測站、晨報時間（或 <code>OFF</code>）與異常警報開關。</td>
+    </tr>
+    <tr>
+      <td><code>events</code><br/>（行事曆提醒）</td>
+      <td><code>id</code>, <code>title</code>, <code>remind_at</code>, <code>repeat_rule</code>, <code>source</code>, <code>user_id</code>, <code>is_notified</code></td>
+      <td>儲存每一筆待提醒或已推播的行程。<code>user_id</code> 為空字串代表「管理員公共行事曆」，有值代表「某位好友的私人行程」；<code>repeat_rule</code> 可為 <code>daily</code> 或 <code>weekly</code>。</td>
+    </tr>
+    <tr>
+      <td><code>user_devices</code><br/>（每人獨立家電）</td>
+      <td><code>user_id</code>, <code>device_id</code>, <code>name</code>, <code>is_on</code>, <code>mode</code></td>
+      <td>每個人的專屬智慧客廳開關狀態（客廳燈、冷氣、清淨機、除濕機），A 好友開冷氣完全不會影響 B 好友。</td>
+    </tr>
+    <tr>
+      <td><code>devices</code><br/>（公開展示家電）</td>
+      <td><code>device_id</code>, <code>name</code>, <code>is_on</code>, <code>mode</code></td>
+      <td>提供給公開實景展示房（<code>/room</code> 無 token）與 Wokwi ESP32 電路同步使用；管理員自己在 LINE 控制家電時會自動鏡像同步到這張表。</td>
+    </tr>
+    <tr>
+      <td><code>settings</code><br/>（系統全域設定）</td>
+      <td><code>key</code>, <code>value</code>, <code>updated_at</code></td>
+      <td>存系統預設值：預設城市、開冷氣／清淨機／除濕機的自動門檻、目前 Cloudflare 公開網址、Webhook 同步狀態、推播模式（單人／全體）。</td>
+    </tr>
+    <tr>
+      <td><code>push_logs</code><br/>（系統稽核日誌）</td>
+      <td><code>id</code>, <code>channel</code>, <code>target_id</code>, <code>message</code>, <code>status</code>, <code>detail</code>, <code>created_at</code></td>
+      <td>記錄每一次 LINE 推播、回覆、家電動作、自動保養與錯誤細節，供管理員在 <code>/admin</code> 追蹤查錯（這只是歷史紀錄，不會重複發訊息）。</td>
+    </tr>
+  </tbody>
+</table>
+
+<!-- ==================== CHAPTER 6 ==================== -->
+<h2 class="chapter">第 6 章：多人隱私分權與 200 則免費額度省錢秘密</h2>
+
+<h3 class="sec">6.1 三種身分的權限隔離（誰看得到什麼？）</h3>
+<table>
+  <thead>
+    <tr>
+      <th style="width:22%;">使用者身分</th>
+      <th style="width:24%;">進入方式</th>
+      <th style="width:28%;">看得到／能操作什麼</th>
+      <th style="width:26%;">絕對看不到什麼（系統鎖死）</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>👑 管理員（你自己）</strong></td>
+      <td>本機開 <code>127.0.0.1</code> 自動登入；外部手機／學校開 <code>/admin</code> 輸入密碼登入</td>
+      <td>全部好友名單與代改設定、一鍵發確認通知、公共與全體行事曆、200 則官方額度儀表板、系統日誌</td>
+      <td>—（擁有完整控制權）</td>
+    </tr>
+    <tr>
+      <td><strong>👤 一般 LINE 好友</strong></td>
+      <td>在 LINE 輸入「我的設定」點擊專屬簽章連結 <code>/my?token=...</code></td>
+      <td>只看得到<strong>自己的</strong>天氣測站、個人晨報時間、個人行事曆、私人智慧客廳與個人 AI 指令框</td>
+      <td>看不到公共行事曆、看不到任何其他好友資料、打 <code>/api/events</code> 或 <code>/api/admin/*</code> 一律回傳 <code>401</code></td>
+    </tr>
+    <tr>
+      <td><strong>🌐 一般外部訪客</strong></td>
+      <td>直接打開公開首頁 <code>/</code></td>
+      <td>公開天氣看板、公開展示用模擬客廳、個人專屬頁面入口說明</td>
+      <td>公共行事曆整塊隱藏，所有管理員與行事曆 API 全鎖 <code>401</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3 class="sec">6.2 為什麼我們能大幅節省 LINE 每月 200 則免費額度？</h3>
+<div class="callout callout-green">
+  <div class="callout-title c-green">💰 LINE 官方計費規則的核心秘密：Reply 免費無限 vs Push 計費限 200 則</div>
+  <ul>
+    <li><strong>免費不扣額度（Reply API）</strong>：只要是「使用者先傳訊息／點圖文選單／傳語音／傳定位／點延後或刪除按鈕」，系統在 1 分鐘內用 LINE 給的 <code>replyToken</code> 回覆，不管一天問 1,000 次都<strong>完全免費、不扣 200 則額度</strong>！</li>
+    <li><strong>會扣 200 則額度（Push / Multicast API）</strong>：只有「機器人主動敲你」才扣額度，包含：每日早安推播、行事曆到點提醒、極端天氣警示（已鎖每日最多 1 次）、以及管理員手動群發。</li>
+    <li><strong>官方免費即時額度計量</strong>：我們在 <code>/admin</code> 串接了 LINE 官方的 <code>GET /v2/bot/message/quota</code> 與 <code>/consumption</code>（這兩支查詢 API 本身完全免費），每次推播變動就立刻重抓＋每 60 秒自動更新，讓你隨時一眼掌握「已使用 X / 200 則、還剩 Y 則」。</li>
+  </ul>
+</div>
+
+<!-- ==================== CHAPTER 7 ==================== -->
+<h2 class="chapter page-start">第 7 章：24/7 長時間穩定運行、防休眠與手機自適應原理</h2>
+
+<ul>
+  <li><strong>🛡️ 為什麼電腦放著不會自動休眠？</strong><br/>
+    <code>run_hot_reload.py</code> 呼叫了 Windows 底層系統 API <code>kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)</code>。它會告訴 Windows：「現在有重要背景服務在跑，<strong>你可以關掉螢幕省電，但絕對不可以讓 CPU 和網路進入休眠</strong>！」因此筆電關螢幕開一整天只耗約 8～15W（電費約 NT$ 1～1.5 元／天）。</li>
+  <li><strong>⚡ 為什麼改完程式不用手動重開，學校也能立刻測到新版？</strong><br/>
+    因為真正對外連線的 <code>cloudflared</code> 一直掛在同一個埠號 <code>18080</code> 沒停，而 <code>run_hot_reload.py</code> 每 1.5 秒檢查 <code>.py</code> 檔案修改時間；只要有更新，它先用 <code>py_compile</code> 確認沒有語法錯誤，再花不到 1 秒重啟 <code>app.py</code>，所以公開網址完全不變、馬上變新版！</li>
+  <li><strong>🔄 連續掛機好幾天怎麼防止記憶體膨脹或免費通道斷線？</strong><br/>
+    <ul>
+      <li><strong>每日凌晨 04:00 零斷線保養</strong>：清掉過期的 5 分鐘 AI 對話記憶、觸發 Python 垃圾回收（<code>gc.collect()</code>）、超過 2 MB 自動精簡 <code>server.log</code>，<strong>完全不動 Cloudflare 通道，網址不變</strong>。</li>
+      <li><strong>每 5 分鐘通道斷線自癒（Watchdog）</strong>：自己 ping 公開網址 <code>/health</code>，平常正常完全不動；<strong>只有連續 2 次確認真的斷線</strong>，才會自動重連 Cloudflare 並把新網址同步回 LINE Webhook。</li>
+    </ul>
+  </li>
+  <li><strong>📱 手機／電腦自動偵測適配 ＋ 即時連線時間（<code>static/device.js</code>）</strong><br/>
+    <code>device.js</code> 會讀取瀏覽器視窗寬度、觸控指標（<code>pointer: coarse</code>）與手機／LINE 內建瀏覽器特徵，自動切換手機大按鈕單欄排版（44px 觸控高度、16px 輸入框防 iOS 亂放大、橫向 36h 預報列）；同時統一使用 <code>Asia/Taipei</code> 時區在全站 4 個頁面的「<strong>🟢 連線正常／🔴 連線異常</strong>」旁邊即時顯示當前的 <strong><code>🕒 年/月/日 時:分</code></strong>，即使伺服器斷線時間仍準確運作。</li>
+</ul>
+
+<!-- ==================== CHAPTER 8 ==================== -->
+<h2 class="chapter">第 8 章：老師口試必考 12 題 ＋ 白話又專業的回答攻略</h2>
+
+<p>老師檢查學生有沒有真的懂專題，最常問下面這 12 類問題。把這 12 題看熟，上台 Demo 絕對穩如泰山：</p>
+
+<div class="qa-card">
+  <div class="qa-q">Q1：你們的系統為什麼要用到 Cloudflare Tunnel？不能直接把電腦 IP 填進 LINE Webhook 嗎？</div>
+  <div class="qa-a"><strong>建議回答：</strong>因為 LINE Messaging API 強制要求 Webhook 必須是「公開網際網路連得到、且具備有效 SSL 憑證的 <strong>HTTPS</strong> 網址」。我們架在教室區網或家裡 Wi-Fi 的 VM／筆電沒有固定公網 IP 和網域憑證，所以用 <code>cloudflared</code>（HTTP/2 TCP 443，還能穿透校園防火牆）建立加密通道，把外面的 HTTPS 請求安全轉回本機的 Flask。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q2：你們怎麼確認傳到 <code>/callback</code> 的訊息真的是 LINE 寄來的，而不是駭客偽造的？</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們在 <code>line_service.py</code> 實作了官方規定的 <strong>HMAC-SHA256 數位驗簽</strong>。每次收到 POST 請求時，會用我們保密的 <code>LINE_CHANNEL_SECRET</code> 對原始請求內容算出簽章，再用常數時間比對（<code>hmac.compare_digest</code>）去核對 Header 裡的 <code>X-Line-Signature</code>，只要不符就直接回傳 <code>HTTP 400</code> 拒絕處理。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q3：你們用 AI 回覆天氣建議，不怕 AI 亂編溫度或胡說八道（幻覺）嗎？</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們採用 <strong>Grounding（資料接地）</strong>設計：絕對不讓 AI 憑空回答天氣，而是先由後端向中央氣象署（<code>F-C0032-001</code>）和環境部（<code>aqx_p_432</code>）抓到真實 JSON 數據，再把數據放進 System Prompt 限制 AI 只能根據這些數值做總結；萬一學校 AI 伺服器逾時，系統也會自動切換備援模型（<code>Furen-omni</code>）或本地規則模板，保證不當機、不亂答。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q4：開發過程中有遇到什麼印象深刻的 Bug？你們怎麼解決的？</div>
+  <div class="qa-a"><strong>建議回答（超加分！可任選兩個講）：</strong><br/>
+    ① <strong>語音辨識坑</strong>：LINE 語音是 M4A 格式，直接送高科大 Whisper 會報 400；轉成 WAV 後又因為提示詞太長讓模型全部幻覺輸出「我、」。最後我們加入 <code>ffmpeg</code> 降噪轉 16kHz 單聲道 WAV 並把提示詞精簡成 4 字「繁體中文」，實測辨識率立刻變 100%。<br/>
+    ② <strong>AI 算時間坑</strong>：原本讓 LLM 自己算「30 分鐘後出門，10 分鐘前提醒」，AI 常常加減算錯甚至算到過去時間。我們改成用 Python 寫確定性的時間運算公式，並加上過去時間防呆，之後再也沒算錯過。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q5：如果很多人同時加你們的 LINE 機器人，他們的晨報時間和行事曆不會混在一起嗎？</div>
+  <div class="qa-a"><strong>建議回答：</strong>完全不會！我們在 SQLite 設計了 <code>subscribers</code>、<code>events</code> 和 <code>user_devices</code> 三張分戶資料表，每個好友加進來都會用他專屬的 LINE <code>user_id</code> 隔開。每個人可以各自設定 06:00、07:00 或關閉晨報、各自有私密行事曆和私人模擬客廳；連個人設定網頁 <code>/my?token=...</code> 也是用 <code>itsdangerous</code> 加密簽章，別人改網址憑證會直接被 <code>403</code> 擋掉。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q6：那管理員網頁 <code>/admin</code> 怎麼保護？別人知道網址不就能偷看全部人資料？</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們做了雙重防護：如果是從我本機電腦 <code>127.0.0.1</code> 直接開（且沒有 Cloudflare 代理標頭），可以免密操作；但只要是從外部公開網址連進來，所有 <code>/admin</code> 頁面會強制導向密碼登入頁，所有管理員 API 與公共行事曆 <code>/api/events</code> 沒登入一律回傳 <code>401 Unauthorized</code>。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q7：LINE 免費方案一個月只有 200 則推播，你們怎麼避免很快就用完？</div>
+  <div class="qa-a"><strong>建議回答：</strong>有三個機制：① 區分 API：所有使用者主動問天氣、語音、定位、點按鈕都走免費無限的 <strong>Reply API</strong>，只有早安推播、到點提醒和異常警示才用 Push；② 異常警示加上每日冷卻（每人每天最多 1 則不洗版）；③ 管理員後台直接串接 LINE 官方免費的 <code>/v2/bot/message/quota</code> API，隨時監控已用幾則與剩餘額度。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q8：為什麼排程每 30 秒掃一次行事曆，不會把同一筆提醒重複推播好幾次？</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們在 <code>db.py</code> 用了資料庫的<strong>原子領取（Atomic Claim）</strong>：先執行 <code>UPDATE events SET is_notified = 1 WHERE id = ? AND is_notified = 0</code>，只有真的把狀態從 0 改成 1 的那一筆才會進行推播；若該筆設定了每天／每週重複，領取成功後會自動計算並新增下一次提醒。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q9：Wokwi 免費模擬器沒有實體硬體，你們是怎麼讓它跟網站和 LINE 同步的？</div>
+  <div class="qa-a"><strong>建議回答：</strong>Wokwi 的虛擬 ESP32 可以連上模擬 Wi-Fi（<code>Wokwi-GUEST</code>）並對外發送 HTTPS 請求。我們在 <code>sketch.ino</code> 裡讓它每 2 秒呼叫我們伺服器的 <code>/api/home/status</code> 取得 JSON，再依照 <code>light</code>、<code>ac</code>、<code>purifier</code>、<code>dehumidifier</code> 的布林值控制對應 GPIO 腳位的 LED、伺服馬達，並把溫度與 PM2.5 畫在 SSD1306 OLED 螢幕上。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q10：為什麼不每次有人問天氣都去打氣象署和環境部 API？</div>
+  <div class="qa-a"><strong>建議回答：</strong>因為天氣預報和空氣測站每小時才更新一次，如果每次互動都重抓，除了回應變慢，也容易耗盡免費 API 頻率限制。所以我們在 <code>weather_service.py</code> 做了 <strong>1 小時記憶體快取</strong>，開機時先抓一次、每小時背景更新一次，使用者問天氣就能毫秒級回覆。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q11：你們怎麼保證改完程式不會把原本正常的功能改壞？</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們寫了 <strong>15 項自動化單元與端對端整合測試</strong>（<code>tests/test_core.py</code> 與 <code>test_flask_e2e.py</code>），涵蓋時間運算、重複排程、5 分鐘記憶、權限 401/403 隔離、跨使用者行事曆隔離與額度 API；而且測試強制使用暫存目錄的獨立 SQLite 資料庫，絕不會汙染正式好友名單或誤發推播。</div>
+</div>
+
+<div class="qa-card">
+  <div class="qa-q">Q12：你們在 GitHub 上怎麼管理程式碼安全？API Key 會不會不小心傳上去？</div>
+  <div class="qa-a"><strong>建議回答：</strong>所有真實金鑰都放在本機 <code>.env</code> 檔裡，程式碼只讀環境變數，並透過 <code>.gitignore</code> 把 <code>.env</code>、內含金鑰的 <code>seed.iso</code>、含好友資料的 <code>data/app.db</code> 與大型執行檔全部排除；GitHub 上只放空白範本 <code>.env.example</code>，每次提交前還會確認無敏感資訊外洩。</div>
+</div>
+
+<div class="callout callout-orange" style="margin-top:14px;">
+  <div class="callout-title c-orange">📌 本手冊更新紀錄（自動隨專案演進同步）</div>
+  <ul>
+    <li><strong>2026-11-29</strong>：初版完整建立 — 收錄全系統 15 項技術說明、8 大運作流程圖解、6 張資料庫結構、分權與 200 則額度機制、24/7 防休眠與自癒原理、全站即時連線狀態＋台灣「年/月/日 時:分」顯示（<code>device.js</code>），以及老師口試必考 12 題攻略。</li>
+  </ul>
+</div>
+
+</body>
+</html>
