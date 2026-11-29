@@ -11,9 +11,9 @@ SRC_DIR="${1:-$(pwd)}"
 APP_DIR="/opt/smart-weather-home"
 RUN_USER="${SUDO_USER:-$USER}"
 
-echo "=== [1/6] 更新系統並安裝必要套件 (python3-venv, nginx, curl, sqlite3) ==="
+echo "=== [1/6] 更新系統並安裝必要套件 (python3-venv, nginx, ffmpeg, curl, sqlite3) ==="
 apt-get update -y
-apt-get install -y python3 python3-venv python3-pip nginx sqlite3 curl ca-certificates
+apt-get install -y python3 python3-venv python3-pip nginx ffmpeg sqlite3 curl ca-certificates
 
 echo "=== [2/6] 同步專案檔案至 ${APP_DIR} ==="
 mkdir -p "${APP_DIR}"

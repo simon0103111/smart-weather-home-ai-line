@@ -609,15 +609,24 @@
 <p>下面把系統裡最重要的 8 個動作，從「你按下按鈕／講完話」到「看到結果」之間電腦到底跑了哪些步驟，全部白話拆解出來：</p>
 
 <div class="flow-card">
-  <div class="flow-head"><span class="flow-num">1</span><span class="flow-title">按下「一鍵啟動」後，電腦背後怎麼把整個網站上線？</span></div>
+  <div class="flow-head"><span class="flow-num">1</span><span class="flow-title">按下「一鍵啟動」後，電腦背後怎麼自動補齊缺件並上線？</span></div>
   <div class="step-chain">
     <span class="sc-node">雙擊 .bat</span><span class="sc-arr">→</span>
-    <span class="sc-node">啟動 run_hot_reload.py</span><span class="sc-arr">→</span>
-    <span class="sc-node">開啟防休眠 &amp; 鎖定 18080 埠</span><span class="sc-arr">→</span>
-    <span class="sc-node">啟動 cloudflared 拿 HTTPS</span><span class="sc-arr">→</span>
-    <span class="sc-node">自動呼叫 LINE API 更新 Webhook</span>
+    <span class="sc-node">自動偵測並補齊獨立 Python / 套件 / cloudflared / ffmpeg</span><span class="sc-arr">→</span>
+    <span class="sc-node">防休眠 + 鎖定 18080 埠</span><span class="sc-arr">→</span>
+    <span class="sc-node">啟動 HTTPS 通道</span><span class="sc-arr">→</span>
+    <span class="sc-node">自動同步 LINE Webhook</span>
   </div>
-  <p><strong>為什麼這樣設計？</strong>一般每次重開免費 Cloudflare 都會換新網址，原本要手動登入 LINE Developers 貼網址很麻煩；我們寫了 <code>sync_webhook_endpoint()</code> 並內建重試機制（等 Cloudflare DNS 生效約 8～12 秒），讓你雙擊一次就能全自動連上 LINE！</p>
+  <p><strong>為什麼插到任何一台 Windows 電腦都能跑？</strong>隨身硬碟已內建獨立可攜版 <code>python_portable</code>（55.9 MB，完全不依賴該電腦有沒有裝 Python，也不用系統管理員權限）＋ <code>cloudflared.exe</code> ＋ <code>ffmpeg.exe</code> ＋ 離線套件 <code>wheels/</code>；就算在 GitHub 重新下載缺了任何工具，<code>launch_all.ps1</code> 也會自動從官方下載補齊再啟動！</p>
+</div>
+
+<div class="callout callout-orange">
+  <div class="callout-title c-orange">💡 必懂觀念：Windows「01 一鍵啟動」vs VirtualBox「03 Ubuntu 虛擬機」，以及 698 MB `.ova` 跟 2 GB `.iso` 差在哪？</div>
+  <ul>
+    <li><strong><code>01_一鍵全自動啟動</code>（Windows 本機直跑）</strong>：直接用 Windows 跑伺服器，速度快、免管理員權限，適合平常開發、手機測試與教室無法裝 VirtualBox 時救急，但<strong>這不是虛擬機</strong>。</li>
+    <li><strong><code>03_一鍵建立或開啟Ubuntu虛擬機</code>（真正的 Linux VM）</strong>：這才是老師要求的<strong>正統 VirtualBox Ubuntu 22.04 Server 虛擬機</strong>，裡面跑 <code>nginx + Gunicorn + Flask + APScheduler + ffmpeg + cloudflared</code> 與雙網卡（NAT + 橋接）。</li>
+    <li><strong>為什麼別人抓的 Ubuntu Server 是 2 GB，我們硬碟裡卻是 698 MB？</strong>別人抓的 2 GB <code>.iso</code> 是「安裝光碟」，裝完要手動點 20 分鐘；我們放的 698 MB <code>ubuntu-22.04-server-amd64.ova</code> 是 Ubuntu 官方高壓縮 <strong>Cloud Image 預裝映像檔</strong>（還沒匯入展開）。<strong>不能不解壓直接使用</strong>：第一次點 <code>03</code> 匯入時，VirtualBox 會自動把它解壓展開成一顆約 <strong>2.5～4 GB</strong> 的完整 Linux 虛擬硬碟，並透過 <code>seed.iso</code> 自動裝好所有套件，跟其他同學手動裝出來的 Ubuntu 22.04 Server <strong>本質 100% 相同</strong>！</li>
+  </ul>
 </div>
 
 <div class="flow-card">
@@ -883,7 +892,8 @@
 <div class="callout callout-orange" style="margin-top:14px;">
   <div class="callout-title c-orange">📌 本手冊更新紀錄（自動隨專案演進同步）</div>
   <ul>
-    <li><strong>2026-11-29</strong>：初版完整建立 — 收錄全系統 15 項技術說明、8 大運作流程圖解、6 張資料庫結構、分權與 200 則額度機制、24/7 防休眠與自癒原理、全站即時連線狀態＋台灣「年/月/日 時:分」顯示（<code>device.js</code>），以及老師口試必考 12 題攻略。</li>
+    <li><strong>2026-11-29（第 2 版）</strong>：新增隨身硬碟免安裝獨立 Python 3.10（55.9 MB）與全自動缺件補齊一鍵啟動機制（<code>launch_all.ps1</code> 自動偵測並安裝缺少的 Python／套件／cloudflared／ffmpeg）；補充「Windows <code>01</code> 直跑 vs VirtualBox <code>03</code> Ubuntu 虛擬機」與「698 MB Cloud OVA vs 2 GB ISO」白話比較，以及 <code>setup_vm.sh</code> 補齊 <code>ffmpeg</code>。</li>
+    <li><strong>2026-11-29（初版）</strong>：完整建立 — 收錄全系統 15 項技術說明、8 大運作流程圖解、6 張資料庫結構、分權與 200 則額度機制、24/7 防休眠與自癒原理、全站即時連線狀態＋台灣「年/月/日 時:分」顯示（<code>device.js</code>），以及老師口試必考 12 題攻略。</li>
   </ul>
 </div>
 

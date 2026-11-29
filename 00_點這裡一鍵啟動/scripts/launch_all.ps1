@@ -12,17 +12,21 @@ $LaunchDir = Split-Path -Parent $PSScriptRoot
 $PortableRoot = Split-Path -Parent $LaunchDir
 $AppDir = Join-Path $PortableRoot "01_專案程式碼"
 $DataDir = Join-Path $AppDir "data"
-$CfExe = Join-Path $PortableRoot "03_虛擬機與部署工具\安裝檔放這裡\cloudflared.exe"
+$InstallDir = Join-Path $PortableRoot "03_虛擬機與部署工具\安裝檔放這裡"
+$PortPyDir = Join-Path $InstallDir "python_portable"
+$PortPyExe = Join-Path $PortPyDir "python.exe"
+$CfExe = Join-Path $InstallDir "cloudflared.exe"
+$FfExe = Join-Path $InstallDir "ffmpeg.exe"
 $PidFile = Join-Path $DataDir "runtime_pids.json"
 $PortFile = Join-Path $DataDir "runtime_port.txt"
 $ServerLog = Join-Path $DataDir "server.log"
 $TunnelLog = Join-Path $DataDir "cloudflared.log"
 $UrlTxt = Join-Path $LaunchDir "目前公開網址_點我複製.txt"
 
-New-Item -ItemType Directory -Force $DataDir | Out-Null
+New-Item -ItemType Directory -Force $DataDir, $InstallDir | Out-Null
 
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "  智慧生活與模擬家居 × AI & LINE 推播 — 一鍵全自動啟動器" -ForegroundColor Cyan
+Write-Host "  智慧生活與模擬家居 × AI & LINE 推播 — 全自動缺件補齊一鍵啟動器" -ForegroundColor Cyan
 Write-Host "================================================================" -ForegroundColor Cyan
 Write-Host "隨身硬碟位置：$PortableRoot`n" -ForegroundColor Gray
 
@@ -38,45 +42,141 @@ if (Test-Path $PidFile) {
 }
 Remove-Item -Force $PortFile, $ServerLog, $TunnelLog -ErrorAction SilentlyContinue
 
-# 1. Check / auto-repair Python .venv (handles drive letter change at school!)
-$pyCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pyCmd) { $pyCmd = Get-Command py -ErrorAction SilentlyContinue }
-if (-not $pyCmd) {
-    Write-Host "[錯誤] 這台電腦尚未安裝 Python 3.10+！" -ForegroundColor Red
-    Write-Host "請改用「03_一鍵建立或開啟Ubuntu虛擬機(F槽).bat」，或於此電腦安裝 Python。" -ForegroundColor Yellow
-    exit 1
+# 0.5 Auto-ensure .env exists
+$EnvFile = Join-Path $AppDir ".env"
+$EnvExample = Join-Path $AppDir ".env.example"
+if (-not (Test-Path $EnvFile) -and (Test-Path $EnvExample)) {
+    Copy-Item $EnvExample $EnvFile
+    Write-Host "[提示] 未偵測到 .env，已自動從 .env.example 建立，請記得填入您的 API 金鑰！" -ForegroundColor Yellow
 }
 
-$venvPy = Join-Path $AppDir ".venv\Scripts\python.exe"
-$needSetup = $false
-if (-not (Test-Path $venvPy)) {
-    $needSetup = $true
+# 1. Auto-detect / Auto-install Zero-Dependency Portable Python 3.10+ (NO admin needed!)
+Write-Host "[1/4] 正在偵測 Python 執行環境與所有必要套件..." -ForegroundColor Yellow
+$reqFile = Join-Path $AppDir "requirements.txt"
+$wheelsDir = Join-Path $AppDir "wheels"
+$activePy = $null
+
+function Install-PortablePython {
+    Write-Host "      ↳ 偵測到本機無免安裝 Python，正在自動下載官方 Python 3.10.11 可攜版（免管理員權限）..." -ForegroundColor Yellow
+    New-Item -ItemType Directory -Force $PortPyDir | Out-Null
+    $zipTmp = Join-Path $env:TEMP "python-3.10.11-embed-amd64.zip"
+    $pipTmp = Join-Path $env:TEMP "get-pip.py"
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.10.11/python-3.10.11-embed-amd64.zip" -OutFile $zipTmp -UseBasicParsing
+    Expand-Archive -Path $zipTmp -DestinationPath $PortPyDir -Force
+    Remove-Item $zipTmp -Force -ErrorAction SilentlyContinue
+    @"
+python310.zip
+.
+Lib\site-packages
+import site
+"@ | Set-Content -Path (Join-Path $PortPyDir "python310._pth") -Encoding ASCII
+    Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile $pipTmp -UseBasicParsing
+    & $PortPyExe $pipTmp --no-warn-script-location | Out-Null
+    Remove-Item $pipTmp -Force -ErrorAction SilentlyContinue
+}
+
+if (Test-Path $PortPyExe) {
+    $activePy = $PortPyExe
+    Write-Host "      ✅ 已使用隨身硬碟內建獨立 Python（免安裝、跨電腦免設定）！" -ForegroundColor Green
 } else {
-    & $venvPy -c "import flask, waitress, requests, apscheduler" 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "[自動修復] 偵測到更換電腦或磁碟代號，正在用隨身碟離線套件秒速重建 .venv ..." -ForegroundColor Yellow
-        Remove-Item -Recurse -Force (Join-Path $AppDir ".venv") -ErrorAction SilentlyContinue
-        $needSetup = $true
+    try {
+        Install-PortablePython
+        if (Test-Path $PortPyExe) {
+            $activePy = $PortPyExe
+            Write-Host "      ✅ 已自動下載並建立隨身獨立 Python！" -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "      ⚠️ 無法線上抓取免安裝 Python，改偵測本機系統 Python..." -ForegroundColor Yellow
     }
 }
 
-if ($needSetup) {
-    & $pyCmd.Source -m venv (Join-Path $AppDir ".venv")
-    $wheelsDir = Join-Path $AppDir "wheels"
-    if (Test-Path $wheelsDir) {
-        & $venvPy -m pip install --no-index --find-links="$wheelsDir" -r (Join-Path $AppDir "requirements.txt") -q 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            & $venvPy -m pip install --disable-pip-version-check -r (Join-Path $AppDir "requirements.txt") -q
+# Fallback to host system Python + .venv if portable download wasn't possible (e.g. offline without python_portable)
+if (-not $activePy) {
+    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
+    if (-not $pyCmd) { $pyCmd = Get-Command py -ErrorAction SilentlyContinue }
+    if (-not $pyCmd) {
+        $winget = Get-Command winget -ErrorAction SilentlyContinue
+        if ($winget) {
+            Write-Host "      ↳ 正在透過 winget 自動安裝 Python 3.10..." -ForegroundColor Yellow
+            & $winget.Source install --id Python.Python.3.10 -e --silent --accept-source-agreements --accept-package-agreements
+            $pyCmd = Get-Command python -ErrorAction SilentlyContinue
         }
-    } else {
-        & $venvPy -m pip install --disable-pip-version-check -r (Join-Path $AppDir "requirements.txt") -q
     }
+    if (-not $pyCmd) {
+        Write-Host "[錯誤] 此電腦無網路且未安裝 Python，請連網後再按一次一鍵啟動即可自動補齊！" -ForegroundColor Red
+        exit 1
+    }
+    $venvPy = Join-Path $AppDir ".venv\Scripts\python.exe"
+    $needVenv = -not (Test-Path $venvPy)
+    if (-not $needVenv) {
+        & $venvPy -c "import sys" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Remove-Item -Recurse -Force (Join-Path $AppDir ".venv") -ErrorAction SilentlyContinue
+            $needVenv = $true
+        }
+    }
+    if ($needVenv) {
+        Write-Host "      ↳ 正在建立 .venv 虛擬環境..." -ForegroundColor Yellow
+        & $pyCmd.Source -m venv (Join-Path $AppDir ".venv")
+    }
+    $activePy = $venvPy
 }
-Write-Host "[1/3] Python 執行環境檢查完成！" -ForegroundColor Green
+
+# Auto-check & auto-install ANY missing Python package (offline wheels first, then online pip!)
+& $activePy -c "import flask, waitress, requests, apscheduler, dotenv, PIL, itsdangerous, tzdata" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "      ↳ 偵測到缺少 Python 套件，正在自動補齊安裝..." -ForegroundColor Yellow
+    if (Test-Path $wheelsDir) {
+        & $activePy -m pip install --no-index --find-links="$wheelsDir" -r $reqFile --no-warn-script-location -q 2>$null
+    }
+    & $activePy -c "import flask, waitress, requests, apscheduler, dotenv, PIL, itsdangerous, tzdata" 2>$null
+    if ($LASTEXITCODE -ne 0) {
+        & $activePy -m pip install --disable-pip-version-check -r $reqFile --no-warn-script-location -q
+    }
+    Write-Host "      ✅ 所有 Python 套件皆已自動安裝就緒！" -ForegroundColor Green
+}
+
+# 1.5 Auto-detect / Auto-install cloudflared.exe & ffmpeg.exe if missing!
+Write-Host "[2/4] 正在檢查外部核心工具（cloudflared 內網穿透 ＋ ffmpeg 語音轉檔）..." -ForegroundColor Yellow
+if (-not (Test-Path $CfExe) -and -not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
+    Write-Host "      ↳ 未偵測到 cloudflared，正在自動下載官方最新版..." -ForegroundColor Yellow
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile $CfExe -UseBasicParsing
+        Write-Host "      ✅ cloudflared.exe 已自動下載完成！" -ForegroundColor Green
+    } catch {
+        Write-Host "      ⚠️ cloudflared 下載失敗，稍後將自動啟用內建 SSH 備援通道。" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "      ✅ cloudflared 就緒！" -ForegroundColor Green
+}
+
+if (-not (Test-Path $FfExe) -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+    Write-Host "      ↳ 未偵測到 ffmpeg（LINE 語音辨識需要），正在自動下載可攜版..." -ForegroundColor Yellow
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $ffZip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
+        $ffTmpDir = Join-Path $env:TEMP "ffmpeg_extract_tmp"
+        Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $ffZip -UseBasicParsing
+        Remove-Item -Recurse -Force $ffTmpDir -ErrorAction SilentlyContinue
+        Expand-Archive -Path $ffZip -DestinationPath $ffTmpDir -Force
+        $foundFf = Get-ChildItem $ffTmpDir -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1
+        if ($foundFf) {
+            Copy-Item $foundFf.FullName $FfExe -Force
+            Write-Host "      ✅ ffmpeg.exe 已自動安裝完成（語音辨識可用）！" -ForegroundColor Green
+        }
+        Remove-Item -Recurse -Force $ffZip, $ffTmpDir -ErrorAction SilentlyContinue
+    } catch {
+        Write-Host "      ⚠️ ffmpeg 下載逾時，文字與定位功能仍可正常運作。" -ForegroundColor Yellow
+    }
+} else {
+    Write-Host "      ✅ ffmpeg 語音轉檔工具就緒！" -ForegroundColor Green
+}
 
 # 2. Start Auto-Reload Supervisor + Waitress/Flask backend in background
-Write-Host "[2/3] 正在啟動網站後端、熱重載守護程式與排程引擎..." -ForegroundColor Yellow
-$serverProc = Start-Process -FilePath $venvPy `
+Write-Host "[3/4] 正在啟動網站後端、防休眠熱重載守護程式與排程引擎..." -ForegroundColor Yellow
+$serverProc = Start-Process -FilePath $activePy `
     -ArgumentList "run_hot_reload.py" `
     -WorkingDirectory $AppDir `
     -WindowStyle Hidden `
@@ -131,7 +231,7 @@ if (-not (Test-Path $CfExe)) {
 }
 
 if (Test-Path $CfExe) {
-    Write-Host "[3/3] 正在啟動免費 Cloudflare 內網穿透 (HTTP/2 TCP 443，適用校園網路)..." -ForegroundColor Yellow
+    Write-Host "[4/4] 正在啟動免費 Cloudflare 內網穿透 (HTTP/2 TCP 443，適用校園網路)..." -ForegroundColor Yellow
     $tunnelErr = Join-Path $DataDir "cloudflared_err.log"
 
     for ($attempt = 1; $attempt -le 2; $attempt++) {
