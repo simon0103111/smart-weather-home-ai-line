@@ -262,7 +262,10 @@ if ($sshExe -and (Test-Path $SshKey)) {
     # Copy SSH key to NTFS %TEMP% with strict owner-only ACL (exFAT has no ACLs, which OpenSSH rejects)
     $tmpKey = Join-Path $env:TEMP "smart_vm_ssh_key"
     Copy-Item $SshKey $tmpKey -Force
-    & icacls $tmpKey /inheritance:r /grant:r "$($env:USERNAME):(R)" 2>$null | Out-Null
+    $me = (whoami).Trim()
+    & icacls $tmpKey /reset 2>$null | Out-Null
+    & icacls $tmpKey /inheritance:r 2>$null | Out-Null
+    & icacls $tmpKey /grant:r "${me}:R" 2>$null | Out-Null
 }
 
 if (-not $isFirstBoot -and $sshExe -and $scpExe -and $tmpKey) {

@@ -892,7 +892,7 @@
 <div class="callout callout-orange" style="margin-top:14px;">
   <div class="callout-title c-orange">📌 本手冊更新紀錄（自動隨專案演進同步）</div>
   <ul>
-    <li><strong>2026-11-30（第 4 版）</strong>：將本機連進 Ubuntu 虛擬機的網頁通訊埠由 <code>18088</code> 改為常見好記的 <strong><code>8080</code></strong>（<code>http://127.0.0.1:8080 → VM:80</code>），並保留他機被占用時自動退回 <code>8088</code> → <code>18088</code> 的防撞機制；啟動與停止腳本改為自動讀取 Windows 登錄檔（<code>HKLM:\SOFTWARE\Oracle\VirtualBox</code>）與各磁碟路徑，無論 VirtualBox 安裝在 C 槽或 D 槽皆可秒速辨識；同步更新 GitHub 專案標題與簡介為「<strong>網際網路設計實習期末報告</strong>」。</li>
+    <li><strong>2026-11-30（第 4 版）</strong>：將本機連進 Ubuntu 虛擬機的網頁通訊埠由 <code>18088</code> 改為常見好記的 <strong><code>8080</code></strong>（<code>http://127.0.0.1:8080 → VM:80</code>），並保留他機被占用時自動退回 <code>8088</code> → <code>18088</code> 的防撞機制；啟動與停止腳本改為自動讀取 Windows 登錄檔（<code>HKLM:\SOFTWARE\Oracle\VirtualBox</code>）與各磁碟路徑（支援安裝於 D 槽或任何路徑），並強化 SSH 金鑰自動授權（<code>whoami</code> 精準 ACL）確保跨電腦同步程式碼不失敗；同步更新 GitHub 專案標題與簡介為「<strong>網際網路設計實習期末報告</strong>」。</li>
     <li><strong>2026-11-30（第 3 版）</strong>：全面改為<strong>強制經過 VirtualBox Ubuntu 22.04 虛擬機</strong>運作（確立「網頁與 API ＋ 虛擬機 ＋ LINE 推播」三大必要支柱）；<code>01</code> 一鍵啟動改為自動安裝/檢查 VirtualBox、自動匯入與啟動 Ubuntu VM、自動 SSH 同步最新程式碼、於 VM 內建 <code>smart-home-tunnel.service</code> 自動穿透並同步 LINE Webhook，網頁頂部同步顯示 <code>🐧 Ubuntu Linux VM</code> 徽章。</li>
     <li><strong>2026-11-29（第 2 版）</strong>：新增隨身硬碟免安裝獨立 Python 3.10（55.9 MB）與全自動缺件補齊一鍵啟動機制；補充 `.ova` vs `.iso` 白話比較與 <code>setup_vm.sh</code> 補齊 <code>ffmpeg</code>。</li>
     <li><strong>2026-11-29（初版）</strong>：完整建立 — 收錄全系統 15 項技術說明、8 大運作流程圖解、6 張資料庫結構、分權與 200 則額度機制、24/7 防休眠與自癒原理、全站即時連線狀態＋台灣「年/月/日 時:分」顯示（<code>device.js</code>），以及老師口試必考 12 題攻略。</li>
