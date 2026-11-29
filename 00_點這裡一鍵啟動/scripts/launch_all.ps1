@@ -49,12 +49,40 @@ Write-Host "隨身硬碟位置：$PortableRoot`n" -ForegroundColor Gray
 # [1/5] Auto-detect & Auto-install VirtualBox (Mandatory VM pillar!)
 # ------------------------------------------------------------------------
 function Find-VBoxManage {
-    $candidates = @(
-        "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe",
-        "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
-    )
+    $candidates = [System.Collections.Generic.List[string]]::new()
+
+    # 1. Check Windows Registry (works for ANY custom install drive/folder, even immediately after installing!)
+    foreach ($regPath in @(
+        "HKLM:\SOFTWARE\Oracle\VirtualBox",
+        "HKLM:\SOFTWARE\WOW6432Node\Oracle\VirtualBox"
+    )) {
+        try {
+            $dir = (Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue).InstallDir
+            if ($dir) { $candidates.Add((Join-Path $dir "VBoxManage.exe")) }
+        } catch {}
+    }
+
+    # 2. Check Machine/Process environment variables set by VirtualBox installer
+    foreach ($envName in @("VBOX_MSI_INSTALL_PATH", "VBOX_INSTALL_PATH")) {
+        foreach ($scope in @("Process", "Machine", "User")) {
+            $dir = [Environment]::GetEnvironmentVariable($envName, $scope)
+            if ($dir) { $candidates.Add((Join-Path $dir "VBoxManage.exe")) }
+        }
+    }
+
+    # 3. Check standard & common custom install folders across local drives
+    $candidates.Add("C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
+    if ($env:ProgramFiles) {
+        $candidates.Add((Join-Path $env:ProgramFiles "Oracle\VirtualBox\VBoxManage.exe"))
+    }
+    foreach ($drv in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | Where-Object { $_.Root -match "^[A-Z]:\\$" })) {
+        $candidates.Add((Join-Path $drv.Root "VirtualBox\VBoxManage.exe"))
+        $candidates.Add((Join-Path $drv.Root "Oracle\VirtualBox\VBoxManage.exe"))
+        $candidates.Add((Join-Path $drv.Root "Program Files\Oracle\VirtualBox\VBoxManage.exe"))
+    }
+
     foreach ($c in $candidates) {
-        if (Test-Path $c) { return $c }
+        if ($c -and (Test-Path $c)) { return $c }
     }
     $cmd = Get-Command VBoxManage -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }

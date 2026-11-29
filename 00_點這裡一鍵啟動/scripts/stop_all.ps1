@@ -14,11 +14,38 @@ Write-Host "================================================================`n" 
 $stopped = 0
 
 # 1. Gracefully power off Ubuntu VirtualBox VM so SQLite & virtual disk stay 100% intact
-$VBoxManage = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
-if (-not (Test-Path $VBoxManage)) {
+function Find-VBoxManage {
+    $candidates = [System.Collections.Generic.List[string]]::new()
+    foreach ($regPath in @(
+        "HKLM:\SOFTWARE\Oracle\VirtualBox",
+        "HKLM:\SOFTWARE\WOW6432Node\Oracle\VirtualBox"
+    )) {
+        try {
+            $dir = (Get-ItemProperty -Path $regPath -ErrorAction SilentlyContinue).InstallDir
+            if ($dir) { $candidates.Add((Join-Path $dir "VBoxManage.exe")) }
+        } catch {}
+    }
+    foreach ($envName in @("VBOX_MSI_INSTALL_PATH", "VBOX_INSTALL_PATH")) {
+        foreach ($scope in @("Process", "Machine", "User")) {
+            $dir = [Environment]::GetEnvironmentVariable($envName, $scope)
+            if ($dir) { $candidates.Add((Join-Path $dir "VBoxManage.exe")) }
+        }
+    }
+    $candidates.Add("C:\Program Files\Oracle\VirtualBox\VBoxManage.exe")
+    foreach ($drv in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue | Where-Object { $_.Root -match "^[A-Z]:\\$" })) {
+        $candidates.Add((Join-Path $drv.Root "VirtualBox\VBoxManage.exe"))
+        $candidates.Add((Join-Path $drv.Root "Oracle\VirtualBox\VBoxManage.exe"))
+        $candidates.Add((Join-Path $drv.Root "Program Files\Oracle\VirtualBox\VBoxManage.exe"))
+    }
+    foreach ($c in $candidates) {
+        if ($c -and (Test-Path $c)) { return $c }
+    }
     $cmd = Get-Command VBoxManage -ErrorAction SilentlyContinue
-    if ($cmd) { $VBoxManage = $cmd.Source }
+    if ($cmd) { return $cmd.Source }
+    return $null
 }
+
+$VBoxManage = Find-VBoxManage
 if ($VBoxManage -and (Test-Path $VBoxManage)) {
     $running = & $VBoxManage list runningvms | Select-String "`"$VmName`""
     if ($running) {
