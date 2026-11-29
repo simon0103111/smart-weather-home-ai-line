@@ -917,6 +917,45 @@ def api_admin_test_push_subscriber(user_id: str) -> Any:
     return jsonify({"ok": res["ok"], "detail": res["detail"], "city": res["weather"]["city"]})
 
 
+@app.route("/api/admin/subscribers/<user_id>/events", methods=["GET", "POST"])
+@require_admin
+def api_admin_subscriber_events(user_id: str) -> Any:
+    uid = (user_id or "").strip()
+    if uid == "__shared__":
+        sub = {"user_id": "", "display_name": "網頁公用"}
+        if request.method == "GET":
+            events = [e for e in db.list_events(include_notified=True) if not (e.get("user_id") or "").strip()]
+            return jsonify({"ok": True, "subscriber": sub, "events": events})
+        target_uid = ""
+    else:
+        sub = db.get_subscriber(uid)
+        if not sub:
+            return jsonify({"ok": False, "error": "找不到該好友"}), 404
+        target_uid = uid
+
+    if request.method == "GET":
+        events = db.list_events(include_notified=True, user_id=target_uid, include_shared=False)
+        return jsonify({"ok": True, "subscriber": sub, "events": events})
+
+    body = request.get_json(silent=True) or {}
+    title = str(body.get("title", "")).strip()
+    remind_at = str(body.get("remind_at", "")).strip().replace("T", " ")[:16]
+    repeat_rule = str(body.get("repeat_rule", "")).strip().lower()
+    if repeat_rule not in ("", "daily", "weekly"):
+        return jsonify({"ok": False, "error": "重複規則僅支援單次、daily 或 weekly"}), 400
+    if not title or len(remind_at) != 16:
+        return jsonify({"ok": False, "error": "請填入行程名稱與正確提醒時間 (YYYY-MM-DD HH:MM)"}), 400
+
+    event = db.add_event(
+        title=title,
+        remind_at=remind_at,
+        source="admin_web",
+        user_id=target_uid,
+        repeat_rule=repeat_rule,
+    )
+    return jsonify({"ok": True, "event": event}), 201
+
+
 @app.route("/api/admin/events/<int:event_id>", methods=["POST", "DELETE"])
 @require_admin
 def api_admin_manage_event(event_id: int) -> Any:

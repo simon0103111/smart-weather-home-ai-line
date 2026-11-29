@@ -198,6 +198,61 @@ class FlaskE2ETest(unittest.TestCase):
         self.assertEqual(priv_st["room_scope"], "personal")
         self.assertFalse(demo_st["ac"])
 
+    def test_admin_per_friend_calendar_crud_and_isolation(self) -> None:
+        ext_headers = {"CF-Connecting-IP": "1.2.3.4", "X-Forwarded-For": "1.2.3.4"}
+        app_module.db.upsert_subscriber("U_FRIEND_A", display_name="好友A")
+        app_module.db.upsert_subscriber("U_FRIEND_B", display_name="好友B")
+
+        # External non-admin blocked from viewing or creating per-friend events
+        self.assertEqual(self.client.get("/api/admin/subscribers/U_FRIEND_A/events", headers=ext_headers).status_code, 401)
+        self.assertEqual(
+            self.client.post(
+                "/api/admin/subscribers/U_FRIEND_A/events",
+                json={"title": "偷塞行程", "remind_at": "2026-12-03 09:00"},
+                headers=ext_headers,
+            ).status_code,
+            401,
+        )
+
+        # Login as admin and verify /admin UI renders filter + add form
+        self.client.post("/admin/login", data={"password": Config.ADMIN_PASSWORD}, headers=ext_headers)
+        adm_html = self.client.get("/admin", headers=ext_headers).data.decode("utf-8")
+        self.assertIn("adminEventFilterUser", adm_html)
+        self.assertIn("adminAddEventForm", adm_html)
+
+        # Admin adds separate events for Friend A, Friend B, and shared
+        ev_a = self.client.post(
+            "/api/admin/subscribers/U_FRIEND_A/events",
+            json={"title": "好友A專屬提醒", "remind_at": "2026-12-03 08:30", "repeat_rule": "daily"},
+            headers=ext_headers,
+        )
+        self.assertEqual(ev_a.status_code, 201)
+        ev_a_id = ev_a.get_json()["event"]["id"]
+
+        self.client.post(
+            "/api/admin/subscribers/U_FRIEND_B/events",
+            json={"title": "好友B專屬提醒", "remind_at": "2026-12-03 09:30"},
+            headers=ext_headers,
+        )
+        app_module.db.add_event("公用行程", "2026-12-03 10:00", user_id="")
+
+        # Querying Friend A returns ONLY Friend A's event
+        a_res = self.client.get("/api/admin/subscribers/U_FRIEND_A/events", headers=ext_headers)
+        self.assertEqual(a_res.status_code, 200)
+        a_titles = [e["title"] for e in a_res.get_json()["events"]]
+        self.assertEqual(a_titles, ["好友A專屬提醒"])
+
+        # Friend A's own /my portal also sees the admin-created event
+        tok_a = app_module.make_user_token("U_FRIEND_A")
+        my_a_titles = [e["title"] for e in self.client.get(f"/api/my/events?token={tok_a}").get_json()["events"]]
+        self.assertIn("好友A專屬提醒", my_a_titles)
+
+        # Admin deletes Friend A's event
+        del_r = self.client.delete(f"/api/admin/events/{ev_a_id}", headers=ext_headers)
+        self.assertEqual(del_r.status_code, 200)
+        a_after = self.client.get("/api/admin/subscribers/U_FRIEND_A/events", headers=ext_headers).get_json()["events"]
+        self.assertEqual(a_after, [])
+
 
 if __name__ == "__main__":
     unittest.main()

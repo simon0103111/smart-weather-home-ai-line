@@ -224,12 +224,13 @@ SmartWeatherHome_Portable/
 | `GET /` | 公開（公共行事曆僅管理員可見） | 公開氣象看板、展示用模擬客廳；非管理員顯示個人專屬頁指引 |
 | `GET /my?token=...` | 個人加密簽章權杖 | 每位好友獨立個人操作中心（天氣、私人家電、晨報設定、個人行事曆、AI 指令） |
 | `GET /room` / `GET /room?token=...` | 公開展示房 ／ 個人專屬房 | 全螢幕動畫智慧客廳模擬器（支援點選家電直接開關） |
-| `GET /admin` / `/admin/login` | 本機免密 ／ 外部需密碼 | 管理員總控台：全體好友設定與確認推播、全體行事曆、200 則官方額度監控、稽核日誌 |
+| `GET /admin` / `/admin/login` | 本機免密 ／ 外部需密碼 | 管理員總控台：全體好友設定與確認推播、**個別好友獨立行程表檢視／新增／修改／刪除**、200 則官方額度監控、稽核日誌 |
 | `GET /health` | 公開 | 健康檢查、排程器狀態、目前公開網址與 Webhook 同步狀態 |
 | `GET /api/weather` | 公開（可帶 `?token=`） | 即時氣象、36h 三時段、PM2.5 與可選 AI 建議 |
 | `GET /api/home/status` / `POST /api/home/control` | 公開展示房 ／ 帶 `token` 為個人房 | 家電狀態查詢（相容 Wokwi ESP32 JSON 格式）與開關控制 |
 | `GET/POST /api/my/prefs`, `/api/my/events` | 個人權杖 (`403` 防護) | 讀寫個人設定、個人重複行事曆與延後 10 分鐘 |
 | `GET/POST/DELETE /api/events*` | **嚴格管理員限定 (`401`)** | 公共與全體行事曆管理 |
+| `GET/POST /api/admin/subscribers/<user_id>/events` | **嚴格管理員限定 (`401`)** | 管理員單獨檢視並幫指定好友新增個別／重複行事曆 |
 | `GET /api/admin/overview`, `/api/admin/quota` | **嚴格管理員限定 (`401`)** | 全體好友、行事曆、稽核日誌與 LINE 官方 200 則額度同步 |
 | `POST /callback` | LINE `X-Line-Signature` 驗簽 | LINE Webhook 入口（Text / Audio / Location / Postback / Follow） |
 
@@ -250,7 +251,7 @@ SmartWeatherHome_Portable/
 
 ## 🧪 自動化測試與除錯備忘
 
-執行全部 15 項單元與端對端整合測試（測試強制隔離暫存資料庫，絕不汙染正式 `data/app.db`）：
+執行全部 16 項單元與端對端整合測試（測試強制隔離暫存資料庫，絕不汙染正式 `data/app.db`）：
 ```powershell
 cd 01_專案程式碼
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v

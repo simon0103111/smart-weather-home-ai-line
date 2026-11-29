@@ -64,7 +64,53 @@
       color: #1e293b;
       font-weight: 800;
     }
+    .filter-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .filter-pill-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .filter-pill-btn.active {
+      background: #135d7f;
+      color: #ffffff;
+      border-color: #135d7f;
+    }
+    .admin-add-ev-box {
+      background: #f0f9ff;
+      border: 1px solid #bae6fd;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .admin-add-ev-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .admin-add-ev-grid label {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #0c4a6e;
+    }
     @media (max-width: 768px) {
+      .admin-add-ev-grid {
+        grid-template-columns: 1fr;
+      }
       .sub-card {
         padding: 13px 12px;
       }
@@ -226,12 +272,50 @@
         </form>
       </div>
 
-      <!-- Section 3: ALL USERS CALENDAR EVENTS -->
-      <div class="card">
-        <div class="card-head">
-          <h2>📅 全體好友行事曆總覽（清楚顯示建立者）</h2>
+      <!-- Section 3: PER-FRIEND & ALL CALENDAR EVENTS -->
+      <div class="card" id="adminEventsCard">
+        <div class="card-head" style="margin-bottom:10px;">
+          <div>
+            <h2>📅 好友個別行程表管理（單獨檢視・新增・刪除）</h2>
+            <span class="muted" id="adminEventScopeHint">可切換看單一好友的獨立行程，並幫他新增或刪除提醒</span>
+          </div>
+          <select id="adminEventFilterUser" aria-label="篩選好友行程" style="max-width:220px;">
+            <option value="all">👥 全部好友（含公用）</option>
+          </select>
         </div>
-        <div class="event-list" id="adminEventList" style="max-height:460px;">
+
+        <div class="filter-pills" id="adminEventFilterPills"></div>
+
+        <form id="adminAddEventForm" class="admin-add-ev-box">
+          <div style="font-size:0.86rem;font-weight:800;color:#0369a1;">➕ 幫選定好友新增個別行程（或新增網頁公用行程）</div>
+          <div class="admin-add-ev-grid">
+            <label>
+              指定對象
+              <select id="adminNewEvOwner"></select>
+            </label>
+            <label>
+              行程／提醒名稱
+              <input type="text" id="adminNewEvTitle" placeholder="例如：記得帶實驗報告、吃藥" required />
+            </label>
+            <label>
+              提醒日期與時間
+              <input type="datetime-local" id="adminNewEvTime" required />
+            </label>
+            <label>
+              重複頻率
+              <select id="adminNewEvRepeat">
+                <option value="">僅一次</option>
+                <option value="daily">🔁 每天重複</option>
+                <option value="weekly">🔁 每週重複</option>
+              </select>
+            </label>
+            <div style="grid-column:1 / -1;">
+              <button type="submit" class="btn btn-teal" style="width:100%;">➕ 新增至他的行程表</button>
+            </div>
+          </div>
+        </form>
+
+        <div class="event-list" id="adminEventList" style="max-height:420px;">
           <p class="muted">載入中...</p>
         </div>
       </div>
@@ -263,11 +347,29 @@
   <script src="{{ url_for('static', filename='device.js') }}"></script>
   <script>
     const CITIES = {{ cities | tojson }};
+    let cachedSubs = [];
+    let cachedEvents = [];
+    let selectedEventFilter = "all";
 
     function esc(t) {
       const d = document.createElement("div");
       d.textContent = t ?? "";
       return d.innerHTML;
+    }
+
+    function defaultLocalDateTimePlus(mins = 10) {
+      const d = new Date(Date.now() + mins * 60 * 1000);
+      const parts = new Intl.DateTimeFormat("sv-SE", {
+        timeZone: "Asia/Taipei",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(d);
+      const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+      return `${map.year}-${map.month}-${map.day}T${map.hour}:${map.minute}`;
     }
 
     function notify(msg) {
@@ -373,6 +475,14 @@
 
       // Subscribers cards
       const subs = ov.subscribers || [];
+      cachedSubs = subs;
+      cachedEvents = ov.events || [];
+      const countByUid = {};
+      for (const ev of cachedEvents) {
+        const key = ev.user_id ? String(ev.user_id) : "__shared__";
+        countByUid[key] = (countByUid[key] || 0) + 1;
+      }
+
       document.getElementById("subTotalCount").textContent = subs.length;
       const grid = document.getElementById("adminSubGrid");
       if (!subs.length) {
@@ -380,6 +490,7 @@
       } else {
         grid.innerHTML = subs.map((u) => {
           const uid = u.user_id;
+          const evCount = countByUid[uid] || 0;
           const isOff = String(u.morning_time || "").toUpperCase() === "OFF";
           const tVal = isOff ? "07:00" : (u.morning_time || "06:00");
           const cityOpts = CITIES.map((c) => `<option value="${esc(c)}" ${c === (u.city || "高雄市") ? "selected" : ""}>${esc(c)}</option>`).join("");
@@ -422,6 +533,7 @@
                 <button class="btn btn-sm btn-teal" onclick="saveUser('${esc(uid)}', false)">💾 僅儲存</button>
                 <button class="btn btn-sm btn-green" onclick="saveUser('${esc(uid)}', true)">✅ 儲存並發 LINE 確認給他</button>
                 <button class="btn btn-sm btn-orange" onclick="testPushUser('${esc(uid)}')">📨 單獨測推天氣</button>
+                <button class="btn btn-sm btn-outline" onclick="focusFriendEvents('${esc(uid)}')">📅 行程表 (${evCount} 筆)</button>
                 <button class="btn btn-sm btn-danger" onclick="deleteUser('${esc(uid)}', '${esc(u.display_name || uid)}')">🗑️ 移除</button>
               </div>
             </div>
@@ -429,33 +541,8 @@
         }).join("");
       }
 
-      // All events
-      const evs = ov.events || [];
-      const evList = document.getElementById("adminEventList");
-      if (!evs.length) {
-        evList.innerHTML = `<p class="muted">目前無任何行事曆提醒</p>`;
-      } else {
-        evList.innerHTML = evs.map((e) => {
-          const done = Boolean(e.is_notified);
-          const dtLocal = (e.remind_at || "").replace(" ", "T");
-          return `
-            <div class="event-item ${done ? "done" : ""}" style="flex-direction:column;align-items:stretch;">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <div>
-                  <strong>${esc(e.title)}</strong>
-                  <span class="badge" style="margin-left:6px;">👤 ${esc(e.owner_name)}</span>
-                  <span class="event-tag ${done ? "tag-done" : "tag-pending"}">${done ? "已推播" : "待推播"}</span>
-                </div>
-                <button class="btn btn-danger" onclick="adminDelEvent(${e.id})">刪除</button>
-              </div>
-              <div class="inline-controls" style="margin-top:6px;">
-                <input type="datetime-local" id="ev_t_${e.id}" value="${esc(dtLocal)}" style="padding:5px 8px;font-size:0.82rem;" />
-                <button class="btn btn-sm btn-outline" onclick="adminUpdateEvent(${e.id})">修改時間</button>
-              </div>
-            </div>
-          `;
-        }).join("");
-      }
+      syncEventSelectors(countByUid);
+      await loadFilteredEvents();
 
       // Logs
       const logs = ov.logs || [];
@@ -471,6 +558,126 @@
             </tr>
           `).join("")
         : `<tr><td colspan="6" class="muted">尚無紀錄</td></tr>`;
+    }
+
+    function syncEventSelectors(countByUid) {
+      const filterSel = document.getElementById("adminEventFilterUser");
+      const ownerSel = document.getElementById("adminNewEvOwner");
+      const pillsBox = document.getElementById("adminEventFilterPills");
+      const prevOwner = ownerSel.value;
+
+      const filterOpts = [`<option value="all">👥 全部好友（含公用）(${cachedEvents.length})</option>`];
+      const ownerOpts = [];
+      const pillHtml = [
+        `<button type="button" class="filter-pill-btn ${selectedEventFilter === "all" ? "active" : ""}" data-filter="all">👥 全部 (${cachedEvents.length})</button>`,
+      ];
+
+      for (const u of cachedSubs) {
+        const uid = u.user_id;
+        const name = u.display_name || "未命名好友";
+        const cnt = countByUid[uid] || 0;
+        filterOpts.push(`<option value="${esc(uid)}">👤 ${esc(name)} (${cnt})</option>`);
+        ownerOpts.push(`<option value="${esc(uid)}">👤 ${esc(name)}</option>`);
+        pillHtml.push(
+          `<button type="button" class="filter-pill-btn ${selectedEventFilter === uid ? "active" : ""}" data-filter="${esc(uid)}">👤 ${esc(name)} (${cnt})</button>`
+        );
+      }
+
+      const sharedCnt = countByUid["__shared__"] || 0;
+      filterOpts.push(`<option value="__shared__">🌐 僅網頁公用 (${sharedCnt})</option>`);
+      ownerOpts.push(`<option value="__shared__">🌐 網頁公用行程</option>`);
+      pillHtml.push(
+        `<button type="button" class="filter-pill-btn ${selectedEventFilter === "__shared__" ? "active" : ""}" data-filter="__shared__">🌐 網頁公用 (${sharedCnt})</button>`
+      );
+
+      filterSel.innerHTML = filterOpts.join("");
+      ownerSel.innerHTML = ownerOpts.join("");
+      pillsBox.innerHTML = pillHtml.join("");
+
+      const validFilters = new Set(["all", "__shared__", ...cachedSubs.map((u) => u.user_id)]);
+      if (!validFilters.has(selectedEventFilter)) selectedEventFilter = "all";
+      filterSel.value = selectedEventFilter;
+
+      if (selectedEventFilter !== "all" && validFilters.has(selectedEventFilter)) {
+        ownerSel.value = selectedEventFilter;
+      } else if (prevOwner && validFilters.has(prevOwner)) {
+        ownerSel.value = prevOwner;
+      } else if (cachedSubs.length) {
+        ownerSel.value = cachedSubs[0].user_id;
+      }
+
+      const timeInput = document.getElementById("adminNewEvTime");
+      if (!timeInput.value) timeInput.value = defaultLocalDateTimePlus(10);
+
+      pillsBox.querySelectorAll(".filter-pill-btn").forEach((btn) => {
+        btn.addEventListener("click", () => selectEventFilter(btn.dataset.filter));
+      });
+    }
+
+    async function selectEventFilter(filterVal) {
+      selectedEventFilter = filterVal || "all";
+      document.getElementById("adminEventFilterUser").value = selectedEventFilter;
+      if (selectedEventFilter !== "all") {
+        document.getElementById("adminNewEvOwner").value = selectedEventFilter;
+      }
+      document.querySelectorAll("#adminEventFilterPills .filter-pill-btn").forEach((btn) => {
+        btn.classList.toggle("active", btn.dataset.filter === selectedEventFilter);
+      });
+      await loadFilteredEvents();
+    }
+
+    async function focusFriendEvents(uid) {
+      await selectEventFilter(uid);
+      document.getElementById("adminEventsCard").scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("adminNewEvTitle").focus();
+    }
+
+    async function loadFilteredEvents() {
+      const evList = document.getElementById("adminEventList");
+      const hint = document.getElementById("adminEventScopeHint");
+      let evs = cachedEvents;
+
+      if (selectedEventFilter !== "all") {
+        const res = await api(`/api/admin/subscribers/${encodeURIComponent(selectedEventFilter)}/events`);
+        evs = res.events || [];
+        const who = (res.subscriber && (res.subscriber.display_name || res.subscriber.user_id)) || "該對象";
+        hint.textContent = `目前僅顯示「${who}」的個別行程（共 ${evs.length} 筆）`;
+        const ownerName = who;
+        evs = evs.map((item) => ({ ...item, owner_name: ownerName }));
+      } else {
+        hint.textContent = `目前顯示全體好友與公用行程總覽（共 ${evs.length} 筆），點上方姓名可單獨篩選`;
+      }
+
+      if (!evs.length) {
+        evList.innerHTML = `<p class="muted">目前尚無任何行程，可直接用上方表單幫他新增一筆！</p>`;
+        return;
+      }
+      evList.innerHTML = evs.map((e) => {
+        const done = Boolean(e.is_notified);
+        const dtLocal = (e.remind_at || "").replace(" ", "T");
+        const repBadge = e.repeat_rule === "daily"
+          ? `<span class="badge" style="margin-left:5px;background:#fef3c7;color:#92400e;">🔁 每天</span>`
+          : (e.repeat_rule === "weekly"
+            ? `<span class="badge" style="margin-left:5px;background:#fef3c7;color:#92400e;">🔁 每週</span>`
+            : "");
+        return `
+          <div class="event-item ${done ? "done" : ""}" style="flex-direction:column;align-items:stretch;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+              <div>
+                <strong>${esc(e.title)}</strong>
+                <span class="badge" style="margin-left:6px;">👤 ${esc(e.owner_name || "網頁公用")}</span>
+                ${repBadge}
+                <span class="event-tag ${done ? "tag-done" : "tag-pending"}">${done ? "已推播" : "待推播"}</span>
+              </div>
+              <button class="btn btn-danger" onclick="adminDelEvent(${e.id})">刪除</button>
+            </div>
+            <div class="inline-controls" style="margin-top:6px;">
+              <input type="datetime-local" id="ev_t_${e.id}" value="${esc(dtLocal)}" style="padding:5px 8px;font-size:0.82rem;" />
+              <button class="btn btn-sm btn-outline" onclick="adminUpdateEvent(${e.id})">修改時間</button>
+            </div>
+          </div>
+        `;
+      }).join("");
     }
 
     async function saveUser(uid, sendConfirm) {
@@ -511,6 +718,32 @@
       notify("🗑️ 已刪除該筆行事曆提醒。");
       await loadAdminAll();
     }
+
+    document.getElementById("adminEventFilterUser").addEventListener("change", async (e) => {
+      await selectEventFilter(e.target.value);
+    });
+    document.getElementById("adminAddEventForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const targetUid = document.getElementById("adminNewEvOwner").value;
+      const title = document.getElementById("adminNewEvTitle").value.trim();
+      const remindAt = document.getElementById("adminNewEvTime").value;
+      const repeatRule = document.getElementById("adminNewEvRepeat").value;
+      if (!targetUid || !title || !remindAt) {
+        notify("⚠️ 請選擇對象並填寫行程名稱與時間！");
+        return;
+      }
+      const res = await api(`/api/admin/subscribers/${encodeURIComponent(targetUid)}/events`, {
+        method: "POST",
+        body: JSON.stringify({ title, remind_at: remindAt, repeat_rule: repeatRule }),
+      });
+      const who = (cachedSubs.find((u) => u.user_id === targetUid)?.display_name) || (targetUid === "__shared__" ? "網頁公用" : targetUid);
+      document.getElementById("adminNewEvTitle").value = "";
+      document.getElementById("adminNewEvRepeat").value = "";
+      document.getElementById("adminNewEvTime").value = defaultLocalDateTimePlus(10);
+      selectedEventFilter = targetUid;
+      notify(`✅ 已成功幫「${who}」新增行程：${res.event.title}（${res.event.remind_at}）！`);
+      await loadAdminAll();
+    });
 
     document.getElementById("btnAdminReload").addEventListener("click", async () => {
       await loadAdminAll();

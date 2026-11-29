@@ -776,7 +776,7 @@
     <tr>
       <td><strong>👑 管理員（你自己）</strong></td>
       <td>本機開 <code>127.0.0.1</code> 自動登入；外部手機／學校開 <code>/admin</code> 輸入密碼登入</td>
-      <td>全部好友名單與代改設定、一鍵發確認通知、公共與全體行事曆、200 則官方額度儀表板、系統日誌</td>
+      <td>全部好友名單與代改設定、一鍵發確認通知、<strong>單獨檢視／新增／修改／刪除任一位好友的個別行事曆</strong>（<code>/api/admin/subscribers/&lt;uid&gt;/events</code>）、200 則官方額度儀表板、系統日誌</td>
       <td>—（擁有完整控制權）</td>
     </tr>
     <tr>
@@ -881,7 +881,7 @@
 
 <div class="qa-card">
   <div class="qa-q">Q11：你們怎麼保證改完程式不會把原本正常的功能改壞？</div>
-  <div class="qa-a"><strong>建議回答：</strong>我們寫了 <strong>15 項自動化單元與端對端整合測試</strong>（<code>tests/test_core.py</code> 與 <code>test_flask_e2e.py</code>），涵蓋時間運算、重複排程、5 分鐘記憶、權限 401/403 隔離、跨使用者行事曆隔離與額度 API；而且測試強制使用暫存目錄的獨立 SQLite 資料庫，絕不會汙染正式好友名單或誤發推播。</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們寫了 <strong>16 項自動化單元與端對端整合測試</strong>（<code>tests/test_core.py</code> 與 <code>test_flask_e2e.py</code>），涵蓋時間運算、重複排程、5 分鐘記憶、權限 401/403 隔離、管理員分戶行程增刪查、跨使用者行事曆隔離與額度 API；而且測試強制使用暫存目錄的獨立 SQLite 資料庫，絕不會汙染正式好友名單或誤發推播。</div>
 </div>
 
 <div class="qa-card">
@@ -892,6 +892,7 @@
 <div class="callout callout-orange" style="margin-top:14px;">
   <div class="callout-title c-orange">📌 本手冊更新紀錄（自動隨專案演進同步）</div>
   <ul>
+    <li><strong>2026-11-30（第 5 版）</strong>：管理員總控台（<code>/admin</code>）新增<strong>好友個別行程表獨立管理功能</strong>：新增 <code>GET/POST /api/admin/subscribers/&lt;user_id&gt;/events</code> 專屬介面，可從每位好友卡片的「📅 行程表」按鈕或篩選標籤單獨切到任一位好友的個人行程表，幫該好友直接新增（含單次／每天／每週重複）、修改時間或刪除行程；並已補充第 16 項端對端權限與隔離測試（<code>test_admin_per_friend_calendar_crud_and_isolation</code>）且實機同步部署至運行中的 Ubuntu 虛擬機。</li>
     <li><strong>2026-11-30（第 4 版）</strong>：將本機連進 Ubuntu 虛擬機的網頁通訊埠由 <code>18088</code> 改為常見好記的 <strong><code>8080</code></strong>（<code>http://127.0.0.1:8080 → VM:80</code>），並保留他機被占用時自動退回 <code>8088</code> → <code>18088</code> 的防撞機制；啟動與停止腳本改為自動讀取 Windows 登錄檔（<code>HKLM:\SOFTWARE\Oracle\VirtualBox</code>）與各磁碟路徑（支援安裝於 D 槽或任何路徑），並強化 SSH 金鑰自動授權（<code>whoami</code> 精準 ACL）確保跨電腦同步程式碼不失敗；同步更新 GitHub 專案標題與簡介為「<strong>網際網路設計實習期末報告</strong>」。</li>
     <li><strong>2026-11-30（第 3 版）</strong>：全面改為<strong>強制經過 VirtualBox Ubuntu 22.04 虛擬機</strong>運作（確立「網頁與 API ＋ 虛擬機 ＋ LINE 推播」三大必要支柱）；<code>01</code> 一鍵啟動改為自動安裝/檢查 VirtualBox、自動匯入與啟動 Ubuntu VM、自動 SSH 同步最新程式碼、於 VM 內建 <code>smart-home-tunnel.service</code> 自動穿透並同步 LINE Webhook，網頁頂部同步顯示 <code>🐧 Ubuntu Linux VM</code> 徽章。</li>
     <li><strong>2026-11-29（第 2 版）</strong>：新增隨身硬碟免安裝獨立 Python 3.10（55.9 MB）與全自動缺件補齊一鍵啟動機制；補充 `.ova` vs `.iso` 白話比較與 <code>setup_vm.sh</code> 補齊 <code>ffmpeg</code>。</li>
