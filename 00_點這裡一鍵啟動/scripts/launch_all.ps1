@@ -21,7 +21,21 @@ $SshKey = Join-Path $InstallDir "vm_ssh_key"
 $PortPyExe = Join-Path $InstallDir "python_portable\python.exe"
 $PidFile = Join-Path $DataDir "runtime_pids.json"
 $UrlTxt = Join-Path $LaunchDir "目前公開網址_點我複製.txt"
-$VmLocalUrl = "http://127.0.0.1:18088"
+$VmWebPort = 8080
+$VmLocalUrl = "http://127.0.0.1:$VmWebPort"
+
+function Get-FreeTcpPort {
+    param([int[]]$Candidates = @(8080, 8088, 18088))
+    foreach ($p in $Candidates) {
+        try {
+            $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, $p)
+            $listener.Start()
+            $listener.Stop()
+            return $p
+        } catch {}
+    }
+    return 18088
+}
 
 New-Item -ItemType Directory -Force $DataDir, $InstallDir, $VmBaseDir | Out-Null
 
@@ -84,12 +98,26 @@ if (Test-Path $VboxFile) {
         & $VBoxManage registervm "$VboxFile"
     }
     $runningNow = & $VBoxManage list runningvms | Select-String "`"$VmName`""
-    if (-not $runningNow -and $bridgedIf) {
-        & $VBoxManage modifyvm "$VmName" --bridgeadapter2 "$bridgedIf" 2>$null
+    if ($runningNow) {
+        $vmInfoNow = & $VBoxManage showvminfo "$VmName" --machinereadable 2>$null
+        $pfMatch = ($vmInfoNow | Select-String 'Forwarding\(\d+\)="web_http,tcp,[^,]*,(\d+),')
+        if ($pfMatch) {
+            $VmWebPort = [int]$pfMatch.Matches[0].Groups[1].Value
+        }
+    } else {
+        $VmWebPort = Get-FreeTcpPort -Candidates @(8080, 8088, 18088)
+        & $VBoxManage modifyvm "$VmName" --natpf1 delete "web_http" 2>$null
+        & $VBoxManage modifyvm "$VmName" --natpf1 "web_http,tcp,127.0.0.1,$VmWebPort,,80" 2>$null
+        if ($bridgedIf) {
+            & $VBoxManage modifyvm "$VmName" --bridgeadapter2 "$bridgedIf" 2>$null
+        }
     }
-    Write-Host "      ✅ 已找到隨身硬碟裡的 Ubuntu 虛擬機！" -ForegroundColor Green
+    $VmLocalUrl = "http://127.0.0.1:$VmWebPort"
+    Write-Host "      ✅ 已找到隨身硬碟裡的 Ubuntu 虛擬機！（本機埠號：$VmWebPort -> VM:80）" -ForegroundColor Green
 } else {
     $isFirstBoot = $true
+    $VmWebPort = Get-FreeTcpPort -Candidates @(8080, 8088, 18088)
+    $VmLocalUrl = "http://127.0.0.1:$VmWebPort"
     if (-not (Test-Path $OvaFile)) {
         Write-Host "      ↳ 正在從 Ubuntu 官方下載 22.04 Server 映像檔 (約 660 MB)..." -ForegroundColor Yellow
         [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -107,9 +135,9 @@ if (Test-Path $VboxFile) {
         exit 1
     }
 
-    Write-Host "      ↳ 設定雙網卡 (NAT 轉發 18088->80、2222->22 ＋ 橋接區網)..." -ForegroundColor Yellow
+    Write-Host "      ↳ 設定雙網卡 (NAT 轉發 $VmWebPort->80、2222->22 ＋ 橋接區網)..." -ForegroundColor Yellow
     & $VBoxManage modifyvm "$VmName" --nic1 nat
-    & $VBoxManage modifyvm "$VmName" --natpf1 "web_http,tcp,127.0.0.1,18088,,80" 2>$null
+    & $VBoxManage modifyvm "$VmName" --natpf1 "web_http,tcp,127.0.0.1,$VmWebPort,,80" 2>$null
     & $VBoxManage modifyvm "$VmName" --natpf1 "ssh_port,tcp,127.0.0.1,2222,,22" 2>$null
     if ($bridgedIf) {
         & $VBoxManage modifyvm "$VmName" --nic2 bridged --bridgeadapter2 "$bridgedIf"
@@ -258,6 +286,7 @@ for ($i = 1; $i -le 30; $i++) {
 @{
     mode           = "ubuntu_vm"
     vm_name        = $VmName
+    web_port       = $VmWebPort
     keep_awake_pid = $keepAwakePid
     local_url      = $VmLocalUrl
     vm_lan_ip      = $vmLanIp

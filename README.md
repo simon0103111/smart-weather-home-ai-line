@@ -1,4 +1,4 @@
-﻿# 🏠 自架 VM 智慧生活與模擬家居 × AI & LINE 個人化推播系統
+﻿# 網際網路設計實習期末報告｜自架 VM 智慧生活與模擬家居 × AI & LINE 個人化推播系統
 
 > **國立高雄科技大學「網際網路設計實習」期末專題完整專案與部署手冊**  
 > 本儲存庫為個人私人備份與開發紀錄（Private Repository），完整收錄後端程式、一鍵啟動腳本、Wokwi ESP32 模擬電路、Ubuntu VM 部署設定與期末簡報（PDF / PPTX / HTML）。
@@ -149,7 +149,7 @@ SmartWeatherHome_Portable/
 | `MOENV_API_KEY` | 環境部空品開放資料金鑰 | [環境資料開放平臺](https://data.moenv.gov.tw/) |
 | `ADMIN_PASSWORD` | 外部手機／電腦登入 `/admin` 密碼 | 預設 `nkust2026`（建議自訂強密碼） |
 | `FLASK_SECRET_KEY` | Session 與 Magic-Link 簽章密鑰 | 建議改為任意長亂數字串 |
-| `FLASK_PORT` | 本機監聽埠號 | 預設 `18080`（自動避開 Windows 保留埠 `8000`） |
+| `FLASK_PORT` | 本機監聽埠號 | 預設 `8080`（VM NAT `127.0.0.1:8080 → VM:80`，若他機被占用自動改用 `8088`/`18088`） |
 
 ---
 
@@ -257,7 +257,7 @@ cd 01_專案程式碼
 ```
 
 ### 常見問題與實戰排錯紀錄
-- **Windows 無法綁定埠 `8000` (`WinError 10013`)**：Windows Hyper-V/WSL 常將 `8000` 列為系統排除埠；本專案預設使用 `18080` 並內建自動尋埠機制。
+- **Windows 無法綁定埠 `8000` (`WinError 10013`)**：Windows Hyper-V/WSL 常將 `8000` 列為系統排除埠；本專案於 Ubuntu VM 內部以 nginx `:80 → Gunicorn :8000` 運行，Windows 主機對外轉發則預設使用常見的 **`8080`**（`http://127.0.0.1:8080`），若換到其他電腦遇到 `8080` 被占用會自動退回 `8088` → `18088`。
 - **LINE 語音辨識報錯或辨識出亂字**：LINE 語音為 M4A (AAC)，高科大 `Asr` 不直接吃 M4A，且過長 Prompt 會引發短錄音幻覺；程式已內建 `ffmpeg` 降噪轉 16kHz WAV ＋ 精簡 4 字 `繁體中文` Prompt，請確認電腦已安裝 `ffmpeg`。
 - **LINE 內網穿透網址剛開機同步失敗**：`trycloudflare.com` DNS 傳播需約 8～12 秒，`line_service.sync_webhook_endpoint()` 已內建自動重試迴圈，並於 `launch_all.ps1` 提供 `localhost.run` SSH 免費備援。
 - **長時間掛機省電**：程式啟動時已自動啟用防休眠（`ES_SYSTEM_REQUIRED`），建議直接關閉螢幕電源讓主機背景運行（筆電開整天約 NT$ 1～1.5 元）。

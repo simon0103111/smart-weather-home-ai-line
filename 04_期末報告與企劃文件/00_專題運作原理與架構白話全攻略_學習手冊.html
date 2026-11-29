@@ -489,7 +489,7 @@
       <td><strong>Waitress / Gunicorn + nginx</strong></td>
       <td>正式伺服器軟體</td>
       <td>Flask 內建伺服器只適合開發測試；Waitress（Windows）與 Gunicorn+nginx（Ubuntu）是能同時接待多人的正式伺服器。</td>
-      <td>支援 8 個執行緒同時處理多人 LINE 訊息與網頁連線；自動避開 Windows 保留埠 <code>8000</code> 改用 <code>18080</code>。</td>
+      <td>支援 8 個執行緒同時處理多人 LINE 訊息與網頁連線；Ubuntu VM 內由 nginx <code>:80</code> 轉發 Gunicorn <code>:8000</code>，Windows 本機以常見的 <code>http://127.0.0.1:8080</code> 連進 VM（自動避開 Windows 排除埠 <code>8000</code>，若 <code>8080</code> 在別台電腦被占用則自動退回 <code>8088</code>／<code>18088</code>）。</td>
     </tr>
     <tr>
       <td><strong>SQLite3</strong></td>
@@ -810,8 +810,8 @@
 <ul>
   <li><strong>🛡️ 為什麼電腦放著不會自動休眠？</strong><br/>
     <code>run_hot_reload.py</code> 呼叫了 Windows 底層系統 API <code>kernel32.SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED)</code>。它會告訴 Windows：「現在有重要背景服務在跑，<strong>你可以關掉螢幕省電，但絕對不可以讓 CPU 和網路進入休眠</strong>！」因此筆電關螢幕開一整天只耗約 8～15W（電費約 NT$ 1～1.5 元／天）。</li>
-  <li><strong>⚡ 為什麼改完程式不用手動重開，學校也能立刻測到新版？</strong><br/>
-    因為真正對外連線的 <code>cloudflared</code> 一直掛在同一個埠號 <code>18080</code> 沒停，而 <code>run_hot_reload.py</code> 每 1.5 秒檢查 <code>.py</code> 檔案修改時間；只要有更新，它先用 <code>py_compile</code> 確認沒有語法錯誤，再花不到 1 秒重啟 <code>app.py</code>，所以公開網址完全不變、馬上變新版！</li>
+  <li><strong>⚡ 為什麼改完程式不用手動重開，且網頁通訊埠選用 <code>8080</code>？</strong><br/>
+    在 Ubuntu 虛擬機內，<code>nginx</code> 監聽標準網頁埠 <code>80</code> 並反向代理給 Gunicorn（<code>127.0.0.1:8000</code>），<code>cloudflared</code> 透過 <code>smart-home-tunnel.service</code> 常駐於 VM 內部；在 Windows 本機瀏覽器則透過 VirtualBox NAT 轉發 <strong><code>http://127.0.0.1:8080 → VM:80</code></strong>（常見且好記，避開 Windows 容易被 Hyper-V/WSL 排除的 <code>8000</code> 埠，並內建若 <code>8080</code> 在他機被占用就自動切換 <code>8088</code> → <code>18088</code> 的防撞機制）。每次執行一鍵啟動還會自動透過 SSH 將隨身硬碟最新程式碼同步到 VM 並平滑重啟服務！</li>
   <li><strong>🔄 連續掛機好幾天怎麼防止記憶體膨脹或免費通道斷線？</strong><br/>
     <ul>
       <li><strong>每日凌晨 04:00 零斷線保養</strong>：清掉過期的 5 分鐘 AI 對話記憶、觸發 Python 垃圾回收（<code>gc.collect()</code>）、超過 2 MB 自動精簡 <code>server.log</code>，<strong>完全不動 Cloudflare 通道，網址不變</strong>。</li>
@@ -892,6 +892,7 @@
 <div class="callout callout-orange" style="margin-top:14px;">
   <div class="callout-title c-orange">📌 本手冊更新紀錄（自動隨專案演進同步）</div>
   <ul>
+    <li><strong>2026-11-30（第 4 版）</strong>：將本機連進 Ubuntu 虛擬機的網頁通訊埠由 <code>18088</code> 改為常見好記的 <strong><code>8080</code></strong>（<code>http://127.0.0.1:8080 → VM:80</code>），並保留他機被占用時自動退回 <code>8088</code> → <code>18088</code> 的防撞機制；同步更新 GitHub 專案標題與簡介為「<strong>網際網路設計實習期末報告</strong>」。</li>
     <li><strong>2026-11-30（第 3 版）</strong>：全面改為<strong>強制經過 VirtualBox Ubuntu 22.04 虛擬機</strong>運作（確立「網頁與 API ＋ 虛擬機 ＋ LINE 推播」三大必要支柱）；<code>01</code> 一鍵啟動改為自動安裝/檢查 VirtualBox、自動匯入與啟動 Ubuntu VM、自動 SSH 同步最新程式碼、於 VM 內建 <code>smart-home-tunnel.service</code> 自動穿透並同步 LINE Webhook，網頁頂部同步顯示 <code>🐧 Ubuntu Linux VM</code> 徽章。</li>
     <li><strong>2026-11-29（第 2 版）</strong>：新增隨身硬碟免安裝獨立 Python 3.10（55.9 MB）與全自動缺件補齊一鍵啟動機制；補充 `.ova` vs `.iso` 白話比較與 <code>setup_vm.sh</code> 補齊 <code>ffmpeg</code>。</li>
     <li><strong>2026-11-29（初版）</strong>：完整建立 — 收錄全系統 15 項技術說明、8 大運作流程圖解、6 張資料庫結構、分權與 200 則額度機制、24/7 防休眠與自癒原理、全站即時連線狀態＋台灣「年/月/日 時:分」顯示（<code>device.js</code>），以及老師口試必考 12 題攻略。</li>

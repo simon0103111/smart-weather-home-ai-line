@@ -1247,7 +1247,7 @@ def line_callback() -> Any:
 
 
 def find_available_port(host: str, preferred_port: int) -> int:
-    candidates = [preferred_port, 18080, 18081, 18082, 18088, 28080, 38080, 0]
+    candidates = [preferred_port, 8080, 8088, 18080, 18088, 28080, 38080, 0]
     seen: set[int] = set()
     for port in candidates:
         if port in seen and port != 0:

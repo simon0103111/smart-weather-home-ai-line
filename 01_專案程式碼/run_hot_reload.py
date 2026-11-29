@@ -159,8 +159,8 @@ def heal_cloudflare_tunnel(port: int) -> str | None:
     return new_url
 
 
-def find_safe_port(host: str = "127.0.0.1", preferred: int = 18080) -> int:
-    candidates = [preferred, 18080, 18081, 18082, 18088, 28080, 38080, 0]
+def find_safe_port(host: str = "127.0.0.1", preferred: int = 8080) -> int:
+    candidates = [preferred, 8080, 8088, 18080, 18088, 28080, 38080, 0]
     seen: set[int] = set()
     for p in candidates:
         if p in seen and p != 0:
@@ -232,7 +232,7 @@ def stop_child(proc: subprocess.Popen | None) -> None:
 
 def main() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    preferred = int(os.environ.get("FLASK_PORT", "18080"))
+    preferred = int(os.environ.get("FLASK_PORT", "8080"))
     port = find_safe_port("127.0.0.1", preferred)
     PORT_FILE.write_text(str(port), encoding="utf-8")
 

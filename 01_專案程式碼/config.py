@@ -77,7 +77,7 @@ class Config:
     )
 
     FLASK_HOST: str = os.getenv("FLASK_HOST", "127.0.0.1").strip()
-    FLASK_PORT: int = int(os.getenv("FLASK_PORT", "18080"))
+    FLASK_PORT: int = int(os.getenv("FLASK_PORT", "8080"))
     FLASK_SECRET_KEY: str = os.getenv(
         "FLASK_SECRET_KEY", "smart-weather-home-portable-key"
     )
