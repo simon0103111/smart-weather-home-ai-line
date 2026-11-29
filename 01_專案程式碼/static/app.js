@@ -39,9 +39,14 @@ async function loadHealth() {
   try {
     const h = await apiJson("/health");
     const serverTime = h.time_taipei ? h.time_taipei.slice(0, 16).replace(/-/g, "/") : nowStr;
+    const vmBadge =
+      h.runtime_env && h.runtime_env.includes("VM")
+        ? `<span class="pill pill-ok">🐧 ${escapeHtml(h.runtime_env)}</span>`
+        : "";
     pills.innerHTML = `
       <span class="pill pill-ok">🟢 連線正常</span>
       <span class="pill" data-live-clock>🕒 ${escapeHtml(serverTime)}</span>
+      ${vmBadge}
       <span class="pill pill-ok">排程：${escapeHtml(h.scheduler)}</span>
       <span class="pill ${h.has_ai_key ? "pill-ok" : "pill-warn"}">AI：${escapeHtml(h.ai_model)}</span>
     `;

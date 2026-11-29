@@ -1,0 +1,15 @@
+[Unit]
+Description=Smart Weather & Home Cloudflare HTTPS Tunnel (Inside Ubuntu VM)
+After=network-online.target smart-home-web.service nginx.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/smart-weather-home
+ExecStart=/usr/bin/env bash /opt/smart-weather-home/vm_deploy/vm_tunnel.sh
+Restart=always
+RestartSec=8
+
+[Install]
+WantedBy=multi-user.target

@@ -5,16 +5,48 @@ chcp 65001 | Out-Null
 $LaunchDir = Split-Path -Parent $PSScriptRoot
 $PortableRoot = Split-Path -Parent $LaunchDir
 $PidFile = Join-Path $PortableRoot "01_專案程式碼\data\runtime_pids.json"
+$VmName = "SmartWeatherHome-VM"
 
 Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "  正在安全停止所有背景服務 (網站伺服器 + Cloudflare 內網穿透)" -ForegroundColor Cyan
+Write-Host "  正在安全關閉 Ubuntu 虛擬機與所有背景服務" -ForegroundColor Cyan
 Write-Host "================================================================`n" -ForegroundColor Cyan
 
 $stopped = 0
+
+# 1. Gracefully power off Ubuntu VirtualBox VM so SQLite & virtual disk stay 100% intact
+$VBoxManage = "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe"
+if (-not (Test-Path $VBoxManage)) {
+    $cmd = Get-Command VBoxManage -ErrorAction SilentlyContinue
+    if ($cmd) { $VBoxManage = $cmd.Source }
+}
+if ($VBoxManage -and (Test-Path $VBoxManage)) {
+    $running = & $VBoxManage list runningvms | Select-String "`"$VmName`""
+    if ($running) {
+        Write-Host "  ⏳ 正在通知 Ubuntu 虛擬機 ($VmName) 正常關機（保護資料庫不毀損）..." -ForegroundColor Yellow
+        & $VBoxManage controlvm "$VmName" acpipowerbutton 2>$null | Out-Null
+        $done = $false
+        for ($i = 0; $i -lt 30; $i++) {
+            Start-Sleep -Seconds 1
+            $still = & $VBoxManage list runningvms | Select-String "`"$VmName`""
+            if (-not $still) {
+                $done = $true
+                break
+            }
+        }
+        if (-not $done) {
+            & $VBoxManage controlvm "$VmName" poweroff 2>$null | Out-Null
+        }
+        Write-Host "  ✅ Ubuntu 虛擬機 ($VmName) 已安全關機！" -ForegroundColor Green
+        $stopped++
+    }
+}
+
+# 2. Stop anti-sleep keeper and any legacy host background processes
 if (Test-Path $PidFile) {
     try {
         $pids = Get-Content $PidFile -Raw | ConvertFrom-Json
         foreach ($entry in @(
+            @{ name = "防休眠守護程式"; id = $pids.keep_awake_pid },
             @{ name = "網站伺服器 (Python)"; id = $pids.server_pid },
             @{ name = "內網穿透 (cloudflared)"; id = $pids.tunnel_pid }
         )) {
@@ -32,7 +64,7 @@ if (Test-Path $PidFile) {
 }
 
 if ($stopped -eq 0) {
-    Write-Host "  目前沒有正在背景執行的專案服務。" -ForegroundColor Gray
+    Write-Host "  目前沒有正在運作的虛擬機或背景服務。" -ForegroundColor Gray
 } else {
-    Write-Host "`n全部服務已安全關閉！現在可以安心退出隨身硬碟了。" -ForegroundColor Green
+    Write-Host "`n全部虛擬機與服務已安全關閉！現在可以安心退出隨身硬碟了。" -ForegroundColor Green
 }

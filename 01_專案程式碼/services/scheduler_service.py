@@ -332,6 +332,17 @@ class SchedulerService:
         # Confirmed tunnel outage -> auto-heal cloudflared and sync LINE Webhook!
         self._tunnel_fail_streak = 0
         try:
+            # Inside Ubuntu Linux VM: restart systemd tunnel service cleanly!
+            if os.name != "nt":
+                subprocess.run(
+                    ["sudo", "systemctl", "restart", "smart-home-tunnel.service"],
+                    capture_output=True,
+                    timeout=15,
+                    check=False,
+                )
+                self.db.add_log("tunnel_watchdog", "偵測 VM 通道斷線，已自動重啟 smart-home-tunnel.service", "sent")
+                return True
+
             port_file = BASE_DIR / "data" / "runtime_port.txt"
             port = int(port_file.read_text(encoding="utf-8").strip()) if port_file.exists() else Config.FLASK_PORT
             cf_portable = BASE_DIR.parent / "03_虛擬機與部署工具" / "安裝檔放這裡" / "cloudflared.exe"

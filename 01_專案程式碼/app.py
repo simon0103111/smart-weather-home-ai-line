@@ -388,10 +388,14 @@ def handle_user_command(text: str, source_user_id: str = "") -> dict[str, Any]:
 
 # ==================== Admin Auth Helpers ====================
 def _is_direct_local_host() -> bool:
-    """True ONLY when accessed directly from your own PC (not proxied through Cloudflare Tunnel)."""
-    if request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For"):
+    """True ONLY when accessed directly from owner's PC (127.0.0.1 or VirtualBox NAT host 10.0.2.2, never Cloudflare)."""
+    if request.headers.get("CF-Connecting-IP"):
         return False
-    return (request.remote_addr or "") in ("127.0.0.1", "::1")
+    xff = (request.headers.get("X-Forwarded-For") or "").strip()
+    if xff:
+        first_ip = xff.split(",")[0].strip()
+        return first_ip in ("127.0.0.1", "::1", "10.0.2.2")
+    return (request.remote_addr or "") in ("127.0.0.1", "::1", "10.0.2.2")
 
 
 def is_admin_authenticated() -> bool:
@@ -493,6 +497,8 @@ def health() -> Any:
     return jsonify(
         {
             "status": "ok",
+            "runtime_env": "Ubuntu Linux VM" if os.name != "nt" else "Windows",
+            "hostname": socket.gethostname(),
             "time_taipei": now_taipei().strftime("%Y-%m-%d %H:%M:%S"),
             "scheduler": scheduler_service.engine_name,
             "ai_model": Config.AI_MODEL_NAME,

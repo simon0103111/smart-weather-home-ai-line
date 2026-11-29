@@ -5,370 +5,309 @@
 $OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 chcp 65001 | Out-Null
-$env:PYTHONUTF8 = "1"
-$env:PYTHONIOENCODING = "utf-8"
 
 $LaunchDir = Split-Path -Parent $PSScriptRoot
 $PortableRoot = Split-Path -Parent $LaunchDir
 $AppDir = Join-Path $PortableRoot "01_專案程式碼"
 $DataDir = Join-Path $AppDir "data"
-$InstallDir = Join-Path $PortableRoot "03_虛擬機與部署工具\安裝檔放這裡"
-$PortPyDir = Join-Path $InstallDir "python_portable"
-$PortPyExe = Join-Path $PortPyDir "python.exe"
-$CfExe = Join-Path $InstallDir "cloudflared.exe"
-$FfExe = Join-Path $InstallDir "ffmpeg.exe"
+$ToolRoot = Join-Path $PortableRoot "03_虛擬機與部署工具"
+$InstallDir = Join-Path $ToolRoot "安裝檔放這裡"
+$VmBaseDir = Join-Path $ToolRoot "VM映像檔放這裡"
+$VmName = "SmartWeatherHome-VM"
+$VboxFile = Join-Path $VmBaseDir "$VmName\$VmName.vbox"
+$OvaFile = Join-Path $InstallDir "ubuntu-22.04-server-amd64.ova"
+$SeedIso = Join-Path $InstallDir "seed.iso"
+$SshKey = Join-Path $InstallDir "vm_ssh_key"
+$PortPyExe = Join-Path $InstallDir "python_portable\python.exe"
 $PidFile = Join-Path $DataDir "runtime_pids.json"
-$PortFile = Join-Path $DataDir "runtime_port.txt"
-$ServerLog = Join-Path $DataDir "server.log"
-$TunnelLog = Join-Path $DataDir "cloudflared.log"
 $UrlTxt = Join-Path $LaunchDir "目前公開網址_點我複製.txt"
+$VmLocalUrl = "http://127.0.0.1:18088"
 
-New-Item -ItemType Directory -Force $DataDir, $InstallDir | Out-Null
+New-Item -ItemType Directory -Force $DataDir, $InstallDir, $VmBaseDir | Out-Null
 
-Write-Host "================================================================" -ForegroundColor Cyan
-Write-Host "  智慧生活與模擬家居 × AI & LINE 推播 — 全自動缺件補齊一鍵啟動器" -ForegroundColor Cyan
-Write-Host "================================================================" -ForegroundColor Cyan
+Write-Host "========================================================================" -ForegroundColor Cyan
+Write-Host "  🐧 智慧生活與模擬家居 × AI & LINE — 全自動 Ubuntu 虛擬機一鍵啟動器" -ForegroundColor Cyan
+Write-Host "  核心三大支柱：VirtualBox Ubuntu 虛擬機 ＋ 網頁與 API ＋ LINE 推播" -ForegroundColor Cyan
+Write-Host "========================================================================" -ForegroundColor Cyan
 Write-Host "隨身硬碟位置：$PortableRoot`n" -ForegroundColor Gray
 
-# 0. Stop any leftover background process trees from previous run
+# ------------------------------------------------------------------------
+# [1/5] Auto-detect & Auto-install VirtualBox (Mandatory VM pillar!)
+# ------------------------------------------------------------------------
+function Find-VBoxManage {
+    $candidates = @(
+        "C:\Program Files\Oracle\VirtualBox\VBoxManage.exe",
+        "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe"
+    )
+    foreach ($c in $candidates) {
+        if (Test-Path $c) { return $c }
+    }
+    $cmd = Get-Command VBoxManage -ErrorAction SilentlyContinue
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+
+Write-Host "[1/5] 檢查 VirtualBox 虛擬機環境..." -ForegroundColor Yellow
+$VBoxManage = Find-VBoxManage
+if (-not $VBoxManage) {
+    Write-Host "      ↳ 偵測到此電腦尚未安裝 VirtualBox，正在準備自動安裝..." -ForegroundColor Yellow
+    $installer = Get-ChildItem $InstallDir -Filter "VirtualBox-*-Win.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $installer) {
+        Write-Host "      ↳ 隨身碟未找到安裝檔，正在從 Oracle 官方自動下載 VirtualBox..." -ForegroundColor Yellow
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $dlPath = Join-Path $InstallDir "VirtualBox-7.2.22-175245-Win.exe"
+        Invoke-WebRequest -Uri "https://download.virtualbox.org/virtualbox/7.2.22/VirtualBox-7.2.22-175245-Win.exe" -OutFile $dlPath -UseBasicParsing
+        $installer = Get-Item $dlPath
+    }
+    Write-Host "      ↳ 正在啟動安裝程式：$($installer.Name)" -ForegroundColor Green
+    Write-Host "      ★ 請在彈出視窗點選「是 (UAC) → 下一步到底 → 完成」，裝完本腳本會自動繼續！" -ForegroundColor Cyan
+    Start-Process -FilePath $installer.FullName -Wait
+    $VBoxManage = Find-VBoxManage
+    if (-not $VBoxManage) {
+        Write-Host "[提示] VirtualBox 尚未完成安裝（或需重開機）。請裝完後再雙擊一次本檔案即可！" -ForegroundColor Red
+        exit 1
+    }
+}
+Write-Host "      ✅ VirtualBox 已就緒：$VBoxManage" -ForegroundColor Green
+
+# ------------------------------------------------------------------------
+# [2/5] Ensure SmartWeatherHome-VM exists on portable drive (auto-import OVA if first time)
+# ------------------------------------------------------------------------
+Write-Host "[2/5] 檢查 Ubuntu 22.04 Server 虛擬機 ($VmName)..." -ForegroundColor Yellow
+$bridgedIf = (& $VBoxManage list bridgedifs 2>$null | Select-String "^Name:\s+(.+)$" | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() } | Select-Object -First 1)
+$isFirstBoot = $false
+
+if (Test-Path $VboxFile) {
+    $existing = & $VBoxManage list vms | Select-String "`"$VmName`""
+    if (-not $existing) {
+        Write-Host "      ↳ 偵測到新電腦，正在自動掛載隨身硬碟裡的既有虛擬機..." -ForegroundColor Yellow
+        & $VBoxManage registervm "$VboxFile"
+    }
+    $runningNow = & $VBoxManage list runningvms | Select-String "`"$VmName`""
+    if (-not $runningNow -and $bridgedIf) {
+        & $VBoxManage modifyvm "$VmName" --bridgeadapter2 "$bridgedIf" 2>$null
+    }
+    Write-Host "      ✅ 已找到隨身硬碟裡的 Ubuntu 虛擬機！" -ForegroundColor Green
+} else {
+    $isFirstBoot = $true
+    if (-not (Test-Path $OvaFile)) {
+        Write-Host "      ↳ 正在從 Ubuntu 官方下載 22.04 Server 映像檔 (約 660 MB)..." -ForegroundColor Yellow
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri "https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.ova" -OutFile $OvaFile -UseBasicParsing
+    }
+    Write-Host "      ↳ 首次建機：正在將 Ubuntu 22.04 OVA 解壓匯入至隨身硬碟（約 1 分鐘）..." -ForegroundColor Yellow
+    & $VBoxManage import "$OvaFile" `
+        --vsys 0 `
+        --vmname "$VmName" `
+        --basefolder "$VmBaseDir" `
+        --cpus 2 `
+        --memory 2048
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[錯誤] Ubuntu OVA 匯入失敗，請確認磁碟空間至少剩餘 5 GB 並確認 BIOS 已開啟虛擬化 (VT-x/SVM)。" -ForegroundColor Red
+        exit 1
+    }
+
+    Write-Host "      ↳ 設定雙網卡 (NAT 轉發 18088->80、2222->22 ＋ 橋接區網)..." -ForegroundColor Yellow
+    & $VBoxManage modifyvm "$VmName" --nic1 nat
+    & $VBoxManage modifyvm "$VmName" --natpf1 "web_http,tcp,127.0.0.1,18088,,80" 2>$null
+    & $VBoxManage modifyvm "$VmName" --natpf1 "ssh_port,tcp,127.0.0.1,2222,,22" 2>$null
+    if ($bridgedIf) {
+        & $VBoxManage modifyvm "$VmName" --nic2 bridged --bridgeadapter2 "$bridgedIf"
+    }
+
+    if (Test-Path $SeedIso) {
+        Write-Host "      ↳ 掛載自動裝機光碟 seed.iso（首次開機自動安裝 nginx / Flask / ffmpeg / cloudflared）..." -ForegroundColor Yellow
+        $vmInfo = & $VBoxManage showvminfo "$VmName" --machinereadable
+        $ctlName = "IDE"
+        if ($vmInfo -match 'storagecontrollername0="([^"]+)"') { $ctlName = $Matches[1] }
+        & $VBoxManage storageattach "$VmName" --storagectl "$ctlName" --port 1 --device 0 --type dvddrive --medium "$SeedIso" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            & $VBoxManage storagectl "$VmName" --name "CloudInitIDE" --add ide 2>$null
+            & $VBoxManage storageattach "$VmName" --storagectl "CloudInitIDE" --port 0 --device 0 --type dvddrive --medium "$SeedIso"
+        }
+    }
+    Write-Host "      ✅ Ubuntu 22.04 Server 虛擬機已建立完成！" -ForegroundColor Green
+}
+
+# ------------------------------------------------------------------------
+# [3/5] Boot Ubuntu VM + Start lightweight Windows Anti-Sleep keeper
+# ------------------------------------------------------------------------
+Write-Host "[3/5] 啟動 Ubuntu 虛擬機並開啟主機防休眠保護..." -ForegroundColor Yellow
+$runningNow = & $VBoxManage list runningvms | Select-String "`"$VmName`""
+if (-not $runningNow) {
+    & $VBoxManage startvm "$VmName" --type gui
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[錯誤] 虛擬機啟動失敗，請檢查 VirtualBox 錯誤訊息。" -ForegroundColor Red
+        exit 1
+    }
+    Write-Host "      ✅ 已開啟 VirtualBox 虛擬機視窗（預設帳號/密碼：ubuntu / ubuntu）！" -ForegroundColor Green
+} else {
+    Write-Host "      ✅ Ubuntu 虛擬機已在背景運作中！" -ForegroundColor Green
+}
+
+# Start anti-sleep keeper (stops cleanly via stop_all.ps1)
+$keepAwakePid = $null
 if (Test-Path $PidFile) {
     try {
-        $oldPids = Get-Content $PidFile -Raw | ConvertFrom-Json
-        foreach ($p in @($oldPids.server_pid, $oldPids.tunnel_pid)) {
-            if ($p) { & taskkill /PID $p /T /F 2>$null | Out-Null }
+        $old = Get-Content $PidFile -Raw | ConvertFrom-Json
+        if ($old.keep_awake_pid) { Stop-Process -Id $old.keep_awake_pid -Force -ErrorAction SilentlyContinue }
+    } catch {}
+}
+$pyForAwake = if (Test-Path $PortPyExe) { $PortPyExe } else { (Get-Command python -ErrorAction SilentlyContinue).Source }
+if ($pyForAwake -and (Test-Path (Join-Path $AppDir "keep_awake.py"))) {
+    $kaProc = Start-Process -FilePath $pyForAwake `
+        -ArgumentList (Join-Path $AppDir "keep_awake.py") `
+        -WorkingDirectory $AppDir `
+        -WindowStyle Hidden `
+        -PassThru
+    $keepAwakePid = $kaProc.Id
+    Write-Host "      ✅ 已啟用 Windows 防自動休眠保護（螢幕可關省電，虛擬機不斷線）！" -ForegroundColor Green
+}
+
+# ------------------------------------------------------------------------
+# [4/5] Wait for Ubuntu VM nginx + Flask /health + auto-sync latest code via SSH
+# ------------------------------------------------------------------------
+if ($isFirstBoot) {
+    Write-Host "[4/5] 首次開機自動裝機中（Ubuntu 正在安裝 nginx / Python / ffmpeg / cloudflared，約需 2～4 分鐘）..." -ForegroundColor Yellow
+} else {
+    Write-Host "[4/5] 等待 Ubuntu 虛擬機開機與網站服務就緒（約 20～40 秒）..." -ForegroundColor Yellow
+}
+
+$vmReady = $false
+$maxWait = if ($isFirstBoot) { 210 } else { 60 }
+for ($i = 1; $i -le $maxWait; $i++) {
+    try {
+        $h = Invoke-RestMethod -Uri "$VmLocalUrl/health" -TimeoutSec 2
+        if ($h.status -eq "ok") {
+            $vmReady = $true
+            break
         }
     } catch {}
-    Remove-Item -Force $PidFile -ErrorAction SilentlyContinue
-}
-Remove-Item -Force $PortFile, $ServerLog, $TunnelLog -ErrorAction SilentlyContinue
-
-# 0.5 Auto-ensure .env exists
-$EnvFile = Join-Path $AppDir ".env"
-$EnvExample = Join-Path $AppDir ".env.example"
-if (-not (Test-Path $EnvFile) -and (Test-Path $EnvExample)) {
-    Copy-Item $EnvExample $EnvFile
-    Write-Host "[提示] 未偵測到 .env，已自動從 .env.example 建立，請記得填入您的 API 金鑰！" -ForegroundColor Yellow
+    if (($i % 10) -eq 0) {
+        Write-Host "      ⏳ 等待 Ubuntu VM 網站啟動中... ($($i * 2) 秒)" -ForegroundColor Gray
+    }
+    Start-Sleep -Seconds 2
 }
 
-# 1. Auto-detect / Auto-install Zero-Dependency Portable Python 3.10+ (NO admin needed!)
-Write-Host "[1/4] 正在偵測 Python 執行環境與所有必要套件..." -ForegroundColor Yellow
-$reqFile = Join-Path $AppDir "requirements.txt"
-$wheelsDir = Join-Path $AppDir "wheels"
-$activePy = $null
-
-function Install-PortablePython {
-    Write-Host "      ↳ 偵測到本機無免安裝 Python，正在自動下載官方 Python 3.10.11 可攜版（免管理員權限）..." -ForegroundColor Yellow
-    New-Item -ItemType Directory -Force $PortPyDir | Out-Null
-    $zipTmp = Join-Path $env:TEMP "python-3.10.11-embed-amd64.zip"
-    $pipTmp = Join-Path $env:TEMP "get-pip.py"
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.10.11/python-3.10.11-embed-amd64.zip" -OutFile $zipTmp -UseBasicParsing
-    Expand-Archive -Path $zipTmp -DestinationPath $PortPyDir -Force
-    Remove-Item $zipTmp -Force -ErrorAction SilentlyContinue
-    @"
-python310.zip
-.
-Lib\site-packages
-import site
-"@ | Set-Content -Path (Join-Path $PortPyDir "python310._pth") -Encoding ASCII
-    Invoke-WebRequest -Uri "https://bootstrap.pypa.io/get-pip.py" -OutFile $pipTmp -UseBasicParsing
-    & $PortPyExe $pipTmp --no-warn-script-location | Out-Null
-    Remove-Item $pipTmp -Force -ErrorAction SilentlyContinue
-}
-
-if (Test-Path $PortPyExe) {
-    $activePy = $PortPyExe
-    Write-Host "      ✅ 已使用隨身硬碟內建獨立 Python（免安裝、跨電腦免設定）！" -ForegroundColor Green
-} else {
-    try {
-        Install-PortablePython
-        if (Test-Path $PortPyExe) {
-            $activePy = $PortPyExe
-            Write-Host "      ✅ 已自動下載並建立隨身獨立 Python！" -ForegroundColor Green
-        }
-    } catch {
-        Write-Host "      ⚠️ 無法線上抓取免安裝 Python，改偵測本機系統 Python..." -ForegroundColor Yellow
-    }
-}
-
-# Fallback to host system Python + .venv if portable download wasn't possible (e.g. offline without python_portable)
-if (-not $activePy) {
-    $pyCmd = Get-Command python -ErrorAction SilentlyContinue
-    if (-not $pyCmd) { $pyCmd = Get-Command py -ErrorAction SilentlyContinue }
-    if (-not $pyCmd) {
-        $winget = Get-Command winget -ErrorAction SilentlyContinue
-        if ($winget) {
-            Write-Host "      ↳ 正在透過 winget 自動安裝 Python 3.10..." -ForegroundColor Yellow
-            & $winget.Source install --id Python.Python.3.10 -e --silent --accept-source-agreements --accept-package-agreements
-            $pyCmd = Get-Command python -ErrorAction SilentlyContinue
-        }
-    }
-    if (-not $pyCmd) {
-        Write-Host "[錯誤] 此電腦無網路且未安裝 Python，請連網後再按一次一鍵啟動即可自動補齊！" -ForegroundColor Red
-        exit 1
-    }
-    $venvPy = Join-Path $AppDir ".venv\Scripts\python.exe"
-    $needVenv = -not (Test-Path $venvPy)
-    if (-not $needVenv) {
-        & $venvPy -c "import sys" 2>$null
-        if ($LASTEXITCODE -ne 0) {
-            Remove-Item -Recurse -Force (Join-Path $AppDir ".venv") -ErrorAction SilentlyContinue
-            $needVenv = $true
-        }
-    }
-    if ($needVenv) {
-        Write-Host "      ↳ 正在建立 .venv 虛擬環境..." -ForegroundColor Yellow
-        & $pyCmd.Source -m venv (Join-Path $AppDir ".venv")
-    }
-    $activePy = $venvPy
-}
-
-# Auto-check & auto-install ANY missing Python package (offline wheels first, then online pip!)
-& $activePy -c "import flask, waitress, requests, apscheduler, dotenv, PIL, itsdangerous, tzdata" 2>$null
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "      ↳ 偵測到缺少 Python 套件，正在自動補齊安裝..." -ForegroundColor Yellow
-    if (Test-Path $wheelsDir) {
-        & $activePy -m pip install --no-index --find-links="$wheelsDir" -r $reqFile --no-warn-script-location -q 2>$null
-    }
-    & $activePy -c "import flask, waitress, requests, apscheduler, dotenv, PIL, itsdangerous, tzdata" 2>$null
-    if ($LASTEXITCODE -ne 0) {
-        & $activePy -m pip install --disable-pip-version-check -r $reqFile --no-warn-script-location -q
-    }
-    Write-Host "      ✅ 所有 Python 套件皆已自動安裝就緒！" -ForegroundColor Green
-}
-
-# 1.5 Auto-detect / Auto-install cloudflared.exe & ffmpeg.exe if missing!
-Write-Host "[2/4] 正在檢查外部核心工具（cloudflared 內網穿透 ＋ ffmpeg 語音轉檔）..." -ForegroundColor Yellow
-if (-not (Test-Path $CfExe) -and -not (Get-Command cloudflared -ErrorAction SilentlyContinue)) {
-    Write-Host "      ↳ 未偵測到 cloudflared，正在自動下載官方最新版..." -ForegroundColor Yellow
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe" -OutFile $CfExe -UseBasicParsing
-        Write-Host "      ✅ cloudflared.exe 已自動下載完成！" -ForegroundColor Green
-    } catch {
-        Write-Host "      ⚠️ cloudflared 下載失敗，稍後將自動啟用內建 SSH 備援通道。" -ForegroundColor Yellow
-    }
-} else {
-    Write-Host "      ✅ cloudflared 就緒！" -ForegroundColor Green
-}
-
-if (-not (Test-Path $FfExe) -and -not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
-    Write-Host "      ↳ 未偵測到 ffmpeg（LINE 語音辨識需要），正在自動下載可攜版..." -ForegroundColor Yellow
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        $ffZip = Join-Path $env:TEMP "ffmpeg-release-essentials.zip"
-        $ffTmpDir = Join-Path $env:TEMP "ffmpeg_extract_tmp"
-        Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile $ffZip -UseBasicParsing
-        Remove-Item -Recurse -Force $ffTmpDir -ErrorAction SilentlyContinue
-        Expand-Archive -Path $ffZip -DestinationPath $ffTmpDir -Force
-        $foundFf = Get-ChildItem $ffTmpDir -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1
-        if ($foundFf) {
-            Copy-Item $foundFf.FullName $FfExe -Force
-            Write-Host "      ✅ ffmpeg.exe 已自動安裝完成（語音辨識可用）！" -ForegroundColor Green
-        }
-        Remove-Item -Recurse -Force $ffZip, $ffTmpDir -ErrorAction SilentlyContinue
-    } catch {
-        Write-Host "      ⚠️ ffmpeg 下載逾時，文字與定位功能仍可正常運作。" -ForegroundColor Yellow
-    }
-} else {
-    Write-Host "      ✅ ffmpeg 語音轉檔工具就緒！" -ForegroundColor Green
-}
-
-# 2. Start Auto-Reload Supervisor + Waitress/Flask backend in background
-Write-Host "[3/4] 正在啟動網站後端、防休眠熱重載守護程式與排程引擎..." -ForegroundColor Yellow
-$serverProc = Start-Process -FilePath $activePy `
-    -ArgumentList "run_hot_reload.py" `
-    -WorkingDirectory $AppDir `
-    -WindowStyle Hidden `
-    -RedirectStandardOutput $ServerLog `
-    -RedirectStandardError (Join-Path $DataDir "server_err.log") `
-    -PassThru
-
-$port = $null
-for ($i = 0; $i -lt 30; $i++) {
-    Start-Sleep -Milliseconds 500
-    if ($serverProc.HasExited) {
-        Write-Host "[錯誤] 伺服器啟動失敗，詳細錯誤如下：" -ForegroundColor Red
-        Get-Content (Join-Path $DataDir "server_err.log") -ErrorAction SilentlyContinue
-        exit 1
-    }
-    if (Test-Path $PortFile) {
-        $cand = (Get-Content $PortFile -Raw).Trim()
-        if ($cand -match '^\d+$') {
-            try {
-                $h = Invoke-RestMethod -Uri "http://127.0.0.1:$cand/health" -TimeoutSec 2
-                if ($h.status -eq "ok") {
-                    $port = $cand
-                    break
-                }
-            } catch {}
-        }
-    }
-}
-
-if (-not $port) {
-    Write-Host "[錯誤] 等待伺服器回應逾時，請查看 $DataDir\server_err.log" -ForegroundColor Red
+if (-not $vmReady) {
+    Write-Host "`n⚠️ 等待 Ubuntu VM 網站回應逾時。" -ForegroundColor Yellow
+    Write-Host "   如果是第一次建機、網速較慢，VM 可能還在安裝套件；請在 VirtualBox 視窗登入 ubuntu/ubuntu 執行：" -ForegroundColor Yellow
+    Write-Host "   tail -f /var/log/cloud-init-output.log" -ForegroundColor Cyan
     exit 1
 }
+Write-Host "      ✅ Ubuntu 虛擬機網站與 API 已啟動 ($VmLocalUrl)！" -ForegroundColor Green
 
-$localUrl = "http://127.0.0.1:$port"
-Write-Host "      ✅ 本機網站已啟動：$localUrl" -ForegroundColor Green
+# Auto-sync latest code from portable drive into VM (never overwrites VM's data/app.db!)
+$vmLanIp = ""
+$sshExe = (Get-Command ssh -ErrorAction SilentlyContinue).Source
+$scpExe = (Get-Command scp -ErrorAction SilentlyContinue).Source
+$tmpKey = $null
+if ($sshExe -and (Test-Path $SshKey)) {
+    # Copy SSH key to NTFS %TEMP% with strict owner-only ACL (exFAT has no ACLs, which OpenSSH rejects)
+    $tmpKey = Join-Path $env:TEMP "smart_vm_ssh_key"
+    Copy-Item $SshKey $tmpKey -Force
+    & icacls $tmpKey /inheritance:r /grant:r "$($env:USERNAME):(R)" 2>$null | Out-Null
+}
 
-# Clear any stale public URL from previous session before creating new tunnel
-try {
-    Invoke-RestMethod -Uri "$localUrl/api/system/public-url" `
-        -Method Post -ContentType "application/json" `
-        -Body (@{ public_web_url = ""; auto_sync_webhook = $false } | ConvertTo-Json) | Out-Null
-} catch {}
+if (-not $isFirstBoot -and $sshExe -and $scpExe -and $tmpKey) {
+    Write-Host "      ↳ 正在同步隨身硬碟最新程式碼至 Ubuntu 虛擬機（保留 VM 資料庫）..." -ForegroundColor Yellow
+    try {
+        $sshArgs = @("-i", $tmpKey, "-p", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes")
+        $scpArgs = @("-i", $tmpKey, "-P", "2222", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ConnectTimeout=5", "-o", "BatchMode=yes")
+        $testOk = & $sshExe @sshArgs ubuntu@127.0.0.1 "echo OK" 2>$null
+        if ($testOk -match "OK") {
+            foreach ($f in @("app.py", "config.py", "db.py", "requirements.txt", ".env")) {
+                $src = Join-Path $AppDir $f
+                if (Test-Path $src) { & $scpExe @scpArgs $src "ubuntu@127.0.0.1:/opt/smart-weather-home/$f" 2>$null | Out-Null }
+            }
+            & $scpExe @scpArgs -r (Join-Path $AppDir "services") (Join-Path $AppDir "templates") (Join-Path $AppDir "static") "ubuntu@127.0.0.1:/opt/smart-weather-home/" 2>$null | Out-Null
+            & $sshExe @sshArgs ubuntu@127.0.0.1 "sudo systemctl restart smart-home-web.service" 2>$null | Out-Null
+            Start-Sleep -Seconds 2
+            Write-Host "      ✅ 已同步最新程式碼至 Ubuntu 虛擬機並重載完成！" -ForegroundColor Green
+        }
+    } catch {}
+}
 
-# 3. Launch FREE Cloudflare Tunnel (--protocol http2 bypasses school UDP firewalls) with retry + localhost.run fallback
-$tunnelProc = $null
+if ($sshExe -and $tmpKey) {
+    try {
+        $ips = (& $sshExe -i $tmpKey -p 2222 -o StrictHostKeyChecking=no -o UserKnownHostsFile=NUL -o ConnectTimeout=4 -o BatchMode=yes ubuntu@127.0.0.1 "hostname -I" 2>$null)
+        if ($ips) {
+            $vmLanIp = ($ips -split "\s+" | Where-Object { $_ -match "^\d+\.\d+\.\d+\.\d+$" -and $_ -notlike "10.0.2.*" } | Select-Object -First 1)
+        }
+    } catch {}
+    Remove-Item -Force $tmpKey -ErrorAction SilentlyContinue
+}
+
+# ------------------------------------------------------------------------
+# [5/5] Wait for Ubuntu VM's built-in Cloudflare Tunnel & LINE Webhook sync
+# ------------------------------------------------------------------------
+Write-Host "[5/5] 正在讀取 Ubuntu 虛擬機內的 Cloudflare HTTPS 網址與 LINE Webhook 狀態..." -ForegroundColor Yellow
+$health = $null
 $publicUrl = ""
-
-if (-not (Test-Path $CfExe)) {
-    $cfCmd = Get-Command cloudflared -ErrorAction SilentlyContinue
-    if ($cfCmd) { $CfExe = $cfCmd.Source }
+for ($i = 1; $i -le 30; $i++) {
+    try {
+        $health = Invoke-RestMethod -Uri "$VmLocalUrl/health" -TimeoutSec 3
+        if ($health.public_web_url -and $health.public_web_url.StartsWith("https://")) {
+            $publicUrl = $health.public_web_url
+            if ($health.webhook_synced) { break }
+        }
+    } catch {}
+    Start-Sleep -Seconds 2
 }
 
-if (Test-Path $CfExe) {
-    Write-Host "[4/4] 正在啟動免費 Cloudflare 內網穿透 (HTTP/2 TCP 443，適用校園網路)..." -ForegroundColor Yellow
-    $tunnelErr = Join-Path $DataDir "cloudflared_err.log"
-
-    for ($attempt = 1; $attempt -le 2; $attempt++) {
-        Remove-Item -Force $TunnelLog, $tunnelErr -ErrorAction SilentlyContinue
-        $tunnelProc = Start-Process -FilePath $CfExe `
-            -ArgumentList "tunnel", "--protocol", "http2", "--url", $localUrl `
-            -WorkingDirectory $AppDir `
-            -WindowStyle Hidden `
-            -RedirectStandardOutput $TunnelLog `
-            -RedirectStandardError $tunnelErr `
-            -PassThru
-
-        for ($i = 0; $i -lt 36; $i++) {
-            Start-Sleep -Milliseconds 500
-            foreach ($logPath in @($tunnelErr, $TunnelLog)) {
-                if (Test-Path $logPath) {
-                    $content = Get-Content $logPath -Raw -ErrorAction SilentlyContinue
-                    if ($content -match '(https://[a-z0-9-]+\.trycloudflare\.com)') {
-                        $publicUrl = $Matches[1]
-                        break
-                    }
-                }
-            }
-            if ($publicUrl) { break }
-            if ($tunnelProc.HasExited) { break }
-        }
-        if ($publicUrl) { break }
-        if ($tunnelProc -and -not $tunnelProc.HasExited) {
-            Stop-Process -Id $tunnelProc.Id -Force -ErrorAction SilentlyContinue
-        }
-        if ($attempt -lt 2) {
-            Write-Host "      Cloudflare 暫忙，3 秒後自動重試一次..." -ForegroundColor Gray
-            Start-Sleep -Seconds 3
-        }
-    }
-}
-
-# Free Fallback Tunnel: localhost.run via built-in Windows ssh.exe (zero install, zero account)
-if (-not $publicUrl) {
-    $sshCmd = Get-Command ssh -ErrorAction SilentlyContinue
-    if ($sshCmd) {
-        Write-Host "      改用免費備援內網穿透 (localhost.run HTTPS)..." -ForegroundColor Yellow
-        $sshLog = Join-Path $DataDir "ssh_tunnel.log"
-        $sshErr = Join-Path $DataDir "ssh_tunnel_err.log"
-        Remove-Item -Force $sshLog, $sshErr -ErrorAction SilentlyContinue
-        $tunnelProc = Start-Process -FilePath $sshCmd.Source `
-            -ArgumentList "-o", "StrictHostKeyChecking=no", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:$port", "nokey@localhost.run" `
-            -WorkingDirectory $AppDir `
-            -WindowStyle Hidden `
-            -RedirectStandardOutput $sshLog `
-            -RedirectStandardError $sshErr `
-            -PassThru
-
-        for ($i = 0; $i -lt 30; $i++) {
-            Start-Sleep -Milliseconds 500
-            foreach ($logPath in @($sshLog, $sshErr)) {
-                if (Test-Path $logPath) {
-                    $content = Get-Content $logPath -Raw -ErrorAction SilentlyContinue
-                    if ($content -match '(https://[a-z0-9-]+\.lhr\.life)') {
-                        $publicUrl = $Matches[1]
-                        break
-                    }
-                }
-            }
-            if ($publicUrl) { break }
-            if ($tunnelProc.HasExited) { break }
-        }
-    }
-}
-
-# Save tracked PIDs so stop_all.ps1 can cleanly shut down everything before unplugging F:\
 @{
-    server_pid = $serverProc.Id
-    tunnel_pid = if ($tunnelProc) { $tunnelProc.Id } else { $null }
-    port       = $port
-    public_url = $publicUrl
+    mode           = "ubuntu_vm"
+    vm_name        = $VmName
+    keep_awake_pid = $keepAwakePid
+    local_url      = $VmLocalUrl
+    vm_lan_ip      = $vmLanIp
+    public_url     = $publicUrl
 } | ConvertTo-Json | Set-Content -Path $PidFile -Encoding UTF8
 
-if ($publicUrl) {
-    Write-Host "      正在等待公開 DNS 生效並自動同步至 LINE Webhook（約 10 秒）..." -ForegroundColor Yellow
-    $webhookNote = ""
-    try {
-        $syncResp = Invoke-RestMethod -Uri "$localUrl/api/system/public-url" `
-            -Method Post `
-            -ContentType "application/json" `
-            -TimeoutSec 40 `
-            -Body (@{ public_web_url = $publicUrl; auto_sync_webhook = $true } | ConvertTo-Json)
-        if ($syncResp.webhook.ok) {
-            if ($syncResp.webhook.active) {
-                $webhookNote = "✅ LINE Webhook 已自動更新並啟用，不用手動去後台貼網址了！"
-            } else {
-                $webhookNote = "⚠️ LINE Webhook 網址已自動更新，但請到 LINE Developers Console 把「Use webhook」開關打開（只需開一次）！"
-            }
-        } else {
-            $webhookNote = "⚠️ LINE Webhook 自動同步回報：$($syncResp.webhook.detail)"
-        }
-    } catch {
-        $webhookNote = "⚠️ 無法呼叫本機同步端點，可手動複製上方 Webhook 網址貼至 LINE 後台。"
-    }
-
-    $urlSummary = @"
-================================================================
-  目前有效公開網址（由免費 Cloudflare 內網穿透自動產生）
-  ※ 手機瀏覽器直接開「公開網頁控制中心」就能遠端操作！
-================================================================
-
-1. 手機／公開網頁控制中心：
-   $publicUrl
-
-2. LINE Webhook URL（程式已自動幫你同步更新到 LINE 後台）：
-   $publicUrl/callback
-
-3. Wokwi ESP32 sketch.ino -> SERVER_URL（貼這個）：
-   $publicUrl/api/home/status
-
-4. 本機網址：
-   $localUrl
-================================================================
-"@
-    [System.IO.File]::WriteAllText($UrlTxt, $urlSummary, (New-Object System.Text.UTF8Encoding($true)))
-
-    Write-Host "`n================================================================" -ForegroundColor Green
-    Write-Host "  🎉 全部啟動成功！（網站 + 排程 + 免費內網穿透已連線）" -ForegroundColor Green
-    Write-Host "================================================================" -ForegroundColor Green
-    Write-Host "  本機控制中心：$localUrl"
-    Write-Host "  手機公開網址：$publicUrl" -ForegroundColor Cyan
-    Write-Host "  LINE Webhook：$publicUrl/callback" -ForegroundColor Yellow
-    Write-Host "  Wokwi 同步  ：$publicUrl/api/home/status" -ForegroundColor Yellow
-    Write-Host "  $webhookNote" -ForegroundColor Magenta
-    Write-Host "================================================================" -ForegroundColor Green
-    Write-Host "  ※ 剛啟動約等 10 秒讓 DNS 生效，即可在手機 LINE 輸入「天氣」「PM2.5」「我到家了」測試！"
-    Write-Host "  ※ 拔除隨身硬碟前，請點「02_一鍵停止所有背景服務.bat」安全關閉！`n" -ForegroundColor Gray
+$webhookNote = if ($health -and $health.webhook_synced -and $health.webhook_active) {
+    "✅ LINE Webhook 已由 Ubuntu 虛擬機自動更新並啟用！"
+} elseif ($health -and $health.webhook_detail) {
+    "ℹ️ LINE Webhook 狀態：$($health.webhook_detail)"
 } else {
-    Write-Host "`n⚠️ 本機網站已啟動 ($localUrl)，但 Cloudflare 內網穿透暫時未取得網址（可能無外網）。" -ForegroundColor Yellow
-    Write-Host "   您仍可直接使用本機網頁與內建 ESP32 模擬板！`n"
+    "⏳ LINE Webhook 同步中（稍等 10 秒即可用手機 LINE 測試）"
 }
 
+$lanLine = if ($vmLanIp) { "http://$vmLanIp" } else { "請在 VM 視窗輸入 hostname -I 查看" }
+$urlSummary = @"
+========================================================================
+  🐧 目前運作模式：VirtualBox Ubuntu 22.04 Server 虛擬機 ($VmName)
+  三大核心：Ubuntu 虛擬機 ＋ 網頁與 API ＋ LINE 推播（全部上線中！）
+========================================================================
+
+1. 手機／外部公開網頁（由 Ubuntu VM 內 cloudflared 產生）：
+   $publicUrl
+
+2. LINE Webhook URL（Ubuntu VM 已自動同步至 LINE 後台）：
+   $publicUrl/callback
+
+3. Wokwi ESP32 sketch.ino -> SERVER_URL：
+   $publicUrl/api/home/status
+
+4. 本機瀏覽器連進 Ubuntu VM：
+   $VmLocalUrl
+
+5. 教室區網直連 Ubuntu VM（網卡2橋接）：
+   $lanLine
+========================================================================
+"@
+[System.IO.File]::WriteAllText($UrlTxt, $urlSummary, (New-Object System.Text.UTF8Encoding($true)))
+
+Write-Host "`n========================================================================" -ForegroundColor Green
+Write-Host "  🎉 全部啟動成功！（Ubuntu 虛擬機 ＋ 網頁與 API ＋ LINE 推播）" -ForegroundColor Green
+Write-Host "========================================================================" -ForegroundColor Green
+Write-Host "  🐧 執行環境  ：$($health.runtime_env) ($($health.hostname))" -ForegroundColor Cyan
+Write-Host "  🌐 本機連 VM ：$VmLocalUrl"
+Write-Host "  🏫 區網 VM IP：$lanLine"
+Write-Host "  📱 手機公開網：$publicUrl" -ForegroundColor Cyan
+Write-Host "  💬 LINE 狀態 ：$webhookNote" -ForegroundColor Magenta
+Write-Host "========================================================================" -ForegroundColor Green
+Write-Host "  ※ 關閉電腦或拔除隨身硬碟前，請點「02_一鍵停止所有背景服務.bat」安全關機 Ubuntu VM！`n" -ForegroundColor Gray
+
 if (-not $NoBrowser) {
-    Start-Process $localUrl
+    Start-Process $VmLocalUrl
 }
