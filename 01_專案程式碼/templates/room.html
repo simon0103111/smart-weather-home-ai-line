@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🏠 智慧客廳實景即時模擬｜與 LINE 同步聯動</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", sans-serif;
+      background: #0b1220;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    .hud-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 24px;
+      background: rgba(15, 23, 42, 0.92);
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      gap: 12px;
+      flex-wrap: wrap;
+      z-index: 20;
+    }
+
+    .hud-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .hud-title h1 { font-size: 1.15rem; font-weight: 700; }
+    .live-dot {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      background: rgba(6, 199, 85, 0.16);
+      color: #4ade80;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(74, 222, 128, 0.4);
+    }
+    .live-dot::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #22c55e;
+      animation: pulse 1.4s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.3); }
+    }
+
+    .hud-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      font-family: inherit;
+      text-decoration: none;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn:active { transform: scale(0.97); }
+    .btn-green { background: #06c755; }
+    .btn-dark { background: #334155; }
+    .btn-teal { background: #135d7f; }
+
+    /* ==================== REALISTIC SMART LIVING ROOM STAGE ==================== */
+    .stage-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 18px 22px 10px;
+    }
+
+    .room-stage {
+      position: relative;
+      width: 100%;
+      max-width: 1220px;
+      aspect-ratio: 16 / 9;
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      border: 2px solid rgba(148, 163, 184, 0.22);
+      background: #1a2234;
+    }
+
+    /* Room ambient illumination transition */
+    .room-scene {
+      position: absolute;
+      inset: 0;
+      transition: filter 0.65s ease;
+      filter: brightness(0.52) saturate(0.88);
+    }
+    .room-stage.light-on .room-scene {
+      filter: brightness(1.04) saturate(1.06);
+    }
+
+    /* Warm light cone when ceiling lamp is ON */
+    .light-cone {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.65s ease;
+      background: radial-gradient(ellipse 68% 72% at 50% 14%, rgba(255, 240, 175, 0.38) 0%, rgba(255, 218, 128, 0.14) 45%, rgba(255, 218, 128, 0) 80%);
+      mix-blend-mode: screen;
+    }
+    .room-stage.light-on .light-cone {
+      opacity: 1;
+    }
+
+    /* Clickable SVG elements */
+    .clickable-appliance {
+      cursor: pointer;
+      transition: filter 0.2s ease;
+    }
+    .clickable-appliance:hover {
+      filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.7));
+    }
+
+    /* Animations for real moving parts */
+    @keyframes spinFan {
+      from { transform: rotate(0deg); }
+      to { transform: rotate(360deg); }
+    }
+    .fan-blades {
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: spinFan 0.42s linear infinite;
+      animation-play-state: paused;
+    }
+    .room-stage.purifier-on .fan-blades {
+      animation-play-state: running;
+    }
+
+    @keyframes windFlow {
+      0% { transform: translateY(0) scaleX(0.92); opacity: 0; }
+      25% { opacity: 0.9; }
+      100% { transform: translateY(115px) scaleX(1.18); opacity: 0; }
+    }
+    .ac-wind {
+      opacity: 0;
+    }
+    .room-stage.ac-on .ac-wind-1 { animation: windFlow 1.7s ease-out infinite; }
+    .room-stage.ac-on .ac-wind-2 { animation: windFlow 1.7s ease-out 0.55s infinite; }
+    .room-stage.ac-on .ac-wind-3 { animation: windFlow 1.7s ease-out 1.1s infinite; }
+
+    @keyframes louverSwing {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(22deg); }
+    }
+    .ac-louver {
+      transform-box: fill-box;
+      transform-origin: left center;
+      transition: transform 0.5s ease;
+    }
+    .room-stage.ac-on .ac-louver {
+      animation: louverSwing 2.6s ease-in-out infinite;
+    }
+
+    @keyframes floatUp {
+      0% { transform: translateY(10px); opacity: 0; }
+      30% { opacity: 0.85; }
+      100% { transform: translateY(-75px); opacity: 0; }
+    }
+    .purifier-particles, .dehum-mist { opacity: 0; }
+    .room-stage.purifier-on .purifier-particles { animation: floatUp 2.1s ease-out infinite; }
+    .room-stage.dehum-on .dehum-mist { animation: floatUp 1.9s ease-out infinite; }
+
+    @keyframes rainDrop {
+      0% { transform: translateY(-20px); opacity: 0; }
+      30% { opacity: 0.75; }
+      100% { transform: translateY(190px); opacity: 0; }
+    }
+    .window-rain { opacity: 0; }
+    .room-stage.weather-rain .window-rain { animation: rainDrop 0.9s linear infinite; }
+
+    /* Bottom Dock Control Bar */
+    .dock {
+      max-width: 1220px;
+      width: 100%;
+      margin: 0 auto 18px;
+      padding: 0 22px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 780px) {
+      .hud-bar {
+        padding: 10px 12px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .hud-title {
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .hud-title h1 { font-size: 1rem; }
+      .hud-actions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 7px;
+        width: 100%;
+      }
+      .hud-actions .btn {
+        min-height: 40px;
+        padding: 7px 6px;
+        font-size: 0.78rem;
+        text-align: center;
+      }
+      .stage-wrap { padding: 10px 10px 8px; }
+      .room-stage { border-radius: 14px; }
+      .dock {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        padding: 0 10px;
+        gap: 8px;
+      }
+      .dock-card {
+        padding: 10px 10px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        min-height: 68px;
+      }
+    }
+
+    .dock-card {
+      background: #162033;
+      border: 1.5px solid #2b3a55;
+      border-radius: 14px;
+      padding: 12px 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .dock-card:hover { border-color: #38bdf8; }
+    .dock-card.active {
+      background: #0d3326;
+      border-color: #22c55e;
+      box-shadow: 0 0 18px rgba(34, 197, 94, 0.25);
+    }
+    .dock-card strong { display: block; font-size: 0.96rem; }
+    .dock-card small { color: #94a3b8; font-size: 0.78rem; }
+    .dock-state {
+      font-weight: 800;
+      font-size: 0.82rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #1e293b;
+      color: #94a3b8;
+    }
+    .dock-card.active .dock-state {
+      background: #22c55e;
+      color: #052e16;
+    }
+  </style>
+</head>
+<body>
+  <header class="hud-bar">
+    <div class="hud-title">
+      <h1>🏠 {{ (owner_label + " 的專屬智慧客廳") if owner_label else "智慧客廳實景模擬器" }}</h1>
+      <span class="live-dot" id="syncLabel">每秒同步 LINE 與網頁指令中</span>
+    </div>
+    <div class="hud-actions">
+      <button class="btn btn-green" id="btnArrive">🏠 我到家了（依天氣自動開）</button>
+      <button class="btn btn-dark" id="btnLeave">🚪 離家全關</button>
+      {% if room_token %}
+      <a class="btn btn-teal" href="/my?token={{ room_token | urlencode }}">⚙️ 我的個人設定頁</a>
+      {% else %}
+      <a class="btn btn-teal" href="/">⚙️ 返回後台管理看板</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <div class="room-stage" id="roomStage">
+      <div class="room-scene">
+        <svg viewBox="0 0 1280 720" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e8edf3" />
+              <stop offset="100%" stop-color="#d4dde7" />
+            </linearGradient>
+            <linearGradient id="floorGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#b5885c" />
+              <stop offset="100%" stop-color="#8b623b" />
+            </linearGradient>
+            <linearGradient id="skyDay" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38bdf8" />
+              <stop offset="100%" stop-color="#bae6fd" />
+            </linearGradient>
+            <linearGradient id="tvScreen" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#0f2942" />
+              <stop offset="100%" stop-color="#134e6f" />
+            </linearGradient>
+            <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="#fef08a" stop-opacity="1" />
+              <stop offset="100%" stop-color="#facc15" stop-opacity="0" />
+            </radialGradient>
+          </defs>
+
+          <!-- Back Wall & Wood Floor -->
+          <rect x="0" y="0" width="1280" height="515" fill="url(#wallGrad)" />
+          <rect x="0" y="515" width="1280" height="205" fill="url(#floorGrad)" />
+          <!-- Baseboard -->
+          <rect x="0" y="503" width="1280" height="14" fill="#cbd5e1" />
+          <!-- Subtle floor planks -->
+          <line x1="0" y1="565" x2="1280" y2="565" stroke="#7c5532" stroke-opacity="0.35" stroke-width="2" />
+          <line x1="0" y1="620" x2="1280" y2="620" stroke="#7c5532" stroke-opacity="0.35" stroke-width="2" />
+          <line x1="0" y1="675" x2="1280" y2="675" stroke="#7c5532" stroke-opacity="0.35" stroke-width="2" />
+
+          <!-- ==================== LEFT WINDOW (LIVE OUTSIDE WEATHER) ==================== -->
+          <g transform="translate(70, 125)">
+            <rect x="0" y="0" width="245" height="250" rx="10" fill="#475569" />
+            <rect x="12" y="12" width="221" height="226" rx="4" fill="url(#skyDay)" id="windowSky" />
+            <!-- Sun -->
+            <circle cx="182" cy="60" r="24" fill="#fde047" id="windowSun" />
+            <!-- Distant Kaohsiung city skyline silhouette -->
+            <path d="M 12 238 L 12 175 L 42 175 L 42 150 L 72 150 L 72 185 L 98 185 L 98 122 L 116 105 L 134 122 L 134 175 L 166 175 L 166 142 L 202 142 L 202 188 L 233 188 L 233 238 Z" fill="#334155" opacity="0.65" />
+            <!-- PM2.5 Haze layer -->
+            <rect x="12" y="12" width="221" height="226" fill="#d97706" opacity="0" id="windowHaze" />
+            <!-- Rain streaks (animated when pop >= 50%) -->
+            <g class="window-rain" stroke="#e0f2fe" stroke-width="2.5" stroke-linecap="round">
+              <line x1="45" y1="20" x2="35" y2="55" />
+              <line x1="95" y1="40" x2="85" y2="75" />
+              <line x1="145" y1="15" x2="135" y2="50" />
+              <line x1="195" y1="35" x2="185" y2="70" />
+              <line x1="70" y1="90" x2="60" y2="125" />
+              <line x1="165" y1="85" x2="155" y2="120" />
+            </g>
+            <!-- Window Cross Frame -->
+            <line x1="122" y1="12" x2="122" y2="238" stroke="#475569" stroke-width="8" />
+            <line x1="12" y1="125" x2="233" y2="125" stroke="#475569" stroke-width="8" />
+            <rect x="-8" y="246" width="261" height="14" rx="4" fill="#f8fafc" />
+          </g>
+
+          <!-- ==================== CEILING PENDANT LAMP (CLICKABLE) ==================== -->
+          <g id="applianceLight" class="clickable-appliance" onclick="toggleFromRoom('living_light')">
+            <rect x="636" y="0" width="8" height="62" fill="#334155" />
+            <circle cx="640" cy="96" r="85" fill="url(#lampGlow)" id="lampHalo" opacity="0" />
+            <path d="M 572 95 C 572 58, 708 58, 708 95 Z" fill="#1e293b" />
+            <ellipse cx="640" cy="96" rx="64" ry="12" fill="#64748b" id="lampBulb" />
+            <text x="640" y="34" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">點我開關燈</text>
+          </g>
+
+          <!-- ==================== WALL SPLIT AIR CONDITIONER (CLICKABLE) ==================== -->
+          <g id="applianceAc" class="clickable-appliance" transform="translate(860, 88)" onclick="toggleFromRoom('air_conditioner')">
+            <!-- AC Body -->
+            <rect x="0" y="0" width="330" height="96" rx="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="3" />
+            <rect x="16" y="64" width="298" height="18" rx="4" fill="#1e293b" />
+            <!-- Moving Louver Blade -->
+            <rect x="20" y="72" width="290" height="7" rx="3" fill="#94a3b8" class="ac-louver" />
+            <!-- Digital Temperature Display -->
+            <rect x="242" y="18" width="66" height="28" rx="6" fill="#0f172a" />
+            <text x="275" y="38" text-anchor="middle" font-family="Consolas, monospace" font-size="16" font-weight="700" fill="#38bdf8" id="acLedText">OFF</text>
+            <!-- Status Dot -->
+            <circle cx="28" cy="30" r="6" fill="#64748b" id="acStatusDot" />
+            <text x="42" y="35" font-size="13" font-weight="700" fill="#475569">變頻冷氣</text>
+
+            <!-- Cold Airflow Ribbons -->
+            <g class="ac-wind ac-wind-1" stroke="#38bdf8" stroke-width="5" fill="none" stroke-linecap="round">
+              <path d="M 60 95 Q 45 130, 68 160" />
+              <path d="M 160 95 Q 145 130, 168 160" />
+              <path d="M 260 95 Q 245 130, 268 160" />
+            </g>
+            <g class="ac-wind ac-wind-2" stroke="#7dd3fc" stroke-width="4" fill="none" stroke-linecap="round">
+              <path d="M 105 95 Q 92 135, 112 168" />
+              <path d="M 210 95 Q 197 135, 217 168" />
+            </g>
+            <g class="ac-wind ac-wind-3" stroke="#bae6fd" stroke-width="3.5" fill="none" stroke-linecap="round">
+              <path d="M 80 95 Q 68 130, 90 162" />
+              <path d="M 235 95 Q 222 130, 244 162" />
+            </g>
+          </g>
+
+          <!-- ==================== SMART LIVING ROOM WALL TV (LIVE DASHBOARD) ==================== -->
+          <g transform="translate(415, 185)">
+            <rect x="0" y="0" width="380" height="215" rx="14" fill="#0f172a" stroke="#334155" stroke-width="5" />
+            <rect x="12" y="12" width="356" height="191" rx="6" fill="url(#tvScreen)" />
+            <text x="30" y="42" font-size="15" font-weight="700" fill="#7dd3fc">SMART HOME LIVING ROOM TV</text>
+            <text x="30" y="88" font-size="34" font-weight="800" fill="#ffffff" id="tvTemp">高雄市 --°C</text>
+            <text x="30" y="120" font-size="16" fill="#e2e8f0" id="tvWx">天氣載入中...</text>
+            <rect x="28" y="138" width="152" height="46" rx="8" fill="rgba(255,255,255,0.12)" />
+            <text x="42" y="157" font-size="12" fill="#cbd5e1">降雨機率</text>
+            <text x="42" y="177" font-size="18" font-weight="700" fill="#fb923c" id="tvPop">--%</text>
+            <rect x="192" y="138" width="160" height="46" rx="8" fill="rgba(255,255,255,0.12)" />
+            <text x="206" y="157" font-size="12" fill="#cbd5e1">即時 PM2.5 / AQI</text>
+            <text x="206" y="177" font-size="17" font-weight="700" fill="#4ade80" id="tvPm25">-- / --</text>
+          </g>
+
+          <!-- ==================== COZY SOFA & RUG ==================== -->
+          <!-- Rug -->
+          <ellipse cx="620" cy="635" rx="340" ry="52" fill="#334155" opacity="0.55" />
+          <!-- TV Console / Low Cabinet -->
+          <rect x="430" y="430" width="350" height="82" rx="8" fill="#5c4028" />
+          <rect x="444" y="446" width="102" height="50" rx="4" fill="#735133" />
+          <rect x="556" y="446" width="102" height="50" rx="4" fill="#735133" />
+          <rect x="668" y="446" width="98" height="50" rx="4" fill="#735133" />
+          <!-- Modern Sofa (Foreground Center-Left) -->
+          <g transform="translate(360, 495)">
+            <rect x="20" y="20" width="460" height="88" rx="18" fill="#1e3a5f" />
+            <rect x="0" y="45" width="42" height="82" rx="14" fill="#172c49" />
+            <rect x="458" y="45" width="42" height="82" rx="14" fill="#172c49" />
+            <rect x="34" y="72" width="212" height="54" rx="12" fill="#274c77" />
+            <rect x="254" y="72" width="212" height="54" rx="12" fill="#274c77" />
+            <!-- Decorative Pillows -->
+            <rect x="55" y="34" width="60" height="44" rx="10" fill="#e86f2c" transform="rotate(-8 85 56)" />
+            <rect x="385" y="34" width="60" height="44" rx="10" fill="#38bdf8" transform="rotate(8 415 56)" />
+          </g>
+
+          <!-- ==================== REAL SPINNING FAN / AIR PURIFIER (CLICKABLE) ==================== -->
+          <g id="appliancePurifier" class="clickable-appliance" transform="translate(920, 325)" onclick="toggleFromRoom('air_purifier')">
+            <!-- Base & Pole -->
+            <ellipse cx="85" cy="246" rx="56" ry="14" fill="#334155" />
+            <rect x="77" y="138" width="16" height="106" fill="#64748b" />
+            <!-- HEPA Base Indicator Ring -->
+            <rect x="50" y="210" width="70" height="32" rx="10" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2" />
+            <rect x="62" y="222" width="46" height="7" rx="3" fill="#64748b" id="purifierRing" />
+
+            <!-- Fan Guard Outer Ring -->
+            <circle cx="85" cy="84" r="76" fill="#f8fafc" fill-opacity="0.18" stroke="#94a3b8" stroke-width="6" />
+            <circle cx="85" cy="84" r="52" fill="none" stroke="#cbd5e1" stroke-width="2" stroke-dasharray="6,6" />
+
+            <!-- REAL SPINNING 3-BLADE FAN ROTOR -->
+            <g class="fan-blades">
+              <path d="M 85 84 C 60 32, 95 16, 108 32 C 120 48, 106 72, 85 84 Z" fill="#38bdf8" />
+              <path d="M 85 84 C 142 74, 150 112, 130 120 C 110 128, 96 104, 85 84 Z" fill="#0ea5e9" />
+              <path d="M 85 84 C 52 132, 22 106, 32 88 C 42 70, 66 78, 85 84 Z" fill="#0284c7" />
+              <circle cx="85" cy="84" r="14" fill="#1e293b" />
+            </g>
+
+            <!-- Floating Clean Air Sparkles -->
+            <g class="purifier-particles" fill="#4ade80">
+              <circle cx="25" cy="60" r="5" />
+              <circle cx="148" cy="52" r="6" />
+              <circle cx="85" cy="8" r="5" />
+              <circle cx="135" cy="110" r="4" />
+            </g>
+            <text x="85" y="278" text-anchor="middle" font-size="14" font-weight="700" fill="#f8fafc">循環扇 / 空氣清淨機</text>
+          </g>
+
+          <!-- ==================== DEHUMIDIFIER (CLICKABLE) ==================== -->
+          <g id="applianceDehum" class="clickable-appliance" transform="translate(115, 420)" onclick="toggleFromRoom('dehumidifier')">
+            <!-- Body -->
+            <rect x="0" y="0" width="128" height="170" rx="18" fill="#f8fafc" stroke="#cbd5e1" stroke-width="3" />
+            <!-- Top Exhaust Grille -->
+            <rect x="20" y="14" width="88" height="16" rx="5" fill="#1e293b" />
+            <!-- Control Panel -->
+            <rect x="24" y="42" width="80" height="30" rx="8" fill="#0f172a" />
+            <text x="64" y="62" text-anchor="middle" font-family="Consolas, monospace" font-size="14" font-weight="700" fill="#fb923c" id="dehumLed">OFF</text>
+            <!-- Water Tank Window -->
+            <rect x="26" y="92" width="76" height="58" rx="8" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2" />
+            <rect x="28" y="122" width="72" height="26" rx="6" fill="#38bdf8" opacity="0.7" id="dehumWater" />
+            <!-- Rising Dry Air Animation -->
+            <g class="dehum-mist" stroke="#fb923c" stroke-width="3.5" fill="none" stroke-linecap="round">
+              <path d="M 42 -6 Q 34 -28, 44 -48" />
+              <path d="M 64 -6 Q 72 -28, 62 -48" />
+              <path d="M 86 -6 Q 78 -28, 88 -48" />
+            </g>
+            <text x="64" y="192" text-anchor="middle" font-size="14" font-weight="700" fill="#f8fafc">智慧除濕機</text>
+          </g>
+        </svg>
+      </div>
+      <div class="light-cone"></div>
+    </div>
+  </main>
+
+  <section class="dock">
+    <div class="dock-card" id="dockLight" onclick="toggleFromRoom('living_light')">
+      <div><strong>💡 客廳吊燈</strong><small>真實照明與暖光環境</small></div>
+      <span class="dock-state" id="stLight">OFF</span>
+    </div>
+    <div class="dock-card" id="dockAc" onclick="toggleFromRoom('air_conditioner')">
+      <div><strong>❄️ 變頻冷氣</strong><small>葉片擺動＋冷風氣流</small></div>
+      <span class="dock-state" id="stAc">OFF</span>
+    </div>
+    <div class="dock-card" id="dockPurifier" onclick="toggleFromRoom('air_purifier')">
+      <div><strong>🌀 循環扇 / 清淨機</strong><small>葉片旋轉＋空氣淨化</small></div>
+      <span class="dock-state" id="stPurifier">OFF</span>
+    </div>
+    <div class="dock-card" id="dockDehum" onclick="toggleFromRoom('dehumidifier')">
+      <div><strong>💧 智慧除濕機</strong><small>除濕氣流＋水箱狀態</small></div>
+      <span class="dock-state" id="stDehum">OFF</span>
+    </div>
+  </section>
+
+  <script>
+    const ROOM_TOKEN = {{ (room_token or "") | tojson }};
+    let currentState = { light: false, ac: false, purifier: false, dehumidifier: false };
+
+    function applyVisuals(data) {
+      currentState = {
+        light: !!data.light,
+        ac: !!data.ac,
+        purifier: !!data.purifier,
+        dehumidifier: !!data.dehumidifier,
+      };
+
+      const stage = document.getElementById("roomStage");
+      stage.classList.toggle("light-on", currentState.light);
+      stage.classList.toggle("ac-on", currentState.ac);
+      stage.classList.toggle("purifier-on", currentState.purifier);
+      stage.classList.toggle("dehum-on", currentState.dehumidifier);
+      stage.classList.toggle("weather-rain", (data.pop || 0) >= 50);
+
+      // Lamp bulb & halo
+      document.getElementById("lampHalo").setAttribute("opacity", currentState.light ? "0.95" : "0");
+      document.getElementById("lampBulb").setAttribute("fill", currentState.light ? "#fef08a" : "#64748b");
+
+      // AC LED & dot
+      document.getElementById("acLedText").textContent = currentState.ac ? "24°C" : "OFF";
+      document.getElementById("acStatusDot").setAttribute("fill", currentState.ac ? "#22c55e" : "#64748b");
+
+      // Purifier ring
+      document.getElementById("purifierRing").setAttribute("fill", currentState.purifier ? "#22c55e" : "#64748b");
+
+      // Dehumidifier LED
+      document.getElementById("dehumLed").textContent = currentState.dehumidifier ? "DRY 50%" : "OFF";
+
+      // Outside window haze if PM2.5 >= 35
+      document.getElementById("windowHaze").setAttribute("opacity", (data.pm25 || 0) >= 35 ? "0.28" : "0");
+      document.getElementById("windowSun").setAttribute("opacity", (data.pop || 0) >= 50 ? "0.2" : "1");
+
+      // Smart TV live dashboard
+      document.getElementById("tvTemp").textContent = `${data.city || "高雄市"} ${Math.round(data.temp_min)}~${Math.round(data.temp_max)}°C`;
+      document.getElementById("tvWx").textContent = `天氣：${data.wx || "晴時多雲"}`;
+      document.getElementById("tvPop").textContent = `${Math.round(data.pop || 0)}%`;
+      document.getElementById("tvPm25").textContent = `${Math.round(data.pm25 || 0)} / AQI ${Math.round(data.aqi || 0)}`;
+
+      // Bottom dock badges
+      const pairs = [
+        ["dockLight", "stLight", currentState.light],
+        ["dockAc", "stAc", currentState.ac],
+        ["dockPurifier", "stPurifier", currentState.purifier],
+        ["dockDehum", "stDehum", currentState.dehumidifier],
+      ];
+      for (const [cardId, badgeId, on] of pairs) {
+        document.getElementById(cardId).classList.toggle("active", on);
+        document.getElementById(badgeId).textContent = on ? "運作中" : "OFF";
+      }
+    }
+
+    async function pollRoom() {
+      try {
+        const qs = ROOM_TOKEN ? `?token=${encodeURIComponent(ROOM_TOKEN)}` : "";
+        const resp = await fetch(`/api/home/status${qs}`);
+        const data = await resp.json();
+        applyVisuals(data);
+        document.getElementById("syncLabel").textContent = `即時同步中（${new Date().toTimeString().slice(0, 8)}）`;
+      } catch (e) {
+        document.getElementById("syncLabel").textContent = "等待伺服器連線...";
+      }
+    }
+
+    async function toggleFromRoom(deviceId) {
+      const map = {
+        living_light: currentState.light,
+        air_conditioner: currentState.ac,
+        air_purifier: currentState.purifier,
+        dehumidifier: currentState.dehumidifier,
+      };
+      await fetch("/api/home/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: deviceId, is_on: !map[deviceId], token: ROOM_TOKEN }),
+      });
+      await pollRoom();
+    }
+
+    document.getElementById("btnArrive").addEventListener("click", async () => {
+      await fetch("/api/home/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "home_arrive", notify_line: true, token: ROOM_TOKEN }),
+      });
+      await pollRoom();
+    });
+
+    document.getElementById("btnLeave").addEventListener("click", async () => {
+      await fetch("/api/home/control", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "home_leave", notify_line: true, token: ROOM_TOKEN }),
+      });
+      await pollRoom();
+    });
+
+    pollRoom();
+    setInterval(pollRoom, 1000);
+  </script>
+</body>
+</html>

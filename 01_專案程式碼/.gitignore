@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+
+# Environment & Secrets (NEVER commit or share real keys!)
+.env
+
+# SQLite Database & runtime logs
+data/*.db
+data/*.db-wal
+data/*.db-shm
+*.log

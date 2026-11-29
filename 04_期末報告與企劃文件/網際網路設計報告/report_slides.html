@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統｜期末專題報告</title>
+<style>
+  @page {
+    size: 1280px 720px;
+    margin: 0;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 1280px;
+    background: #ffffff;
+    font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", "Segoe UI", sans-serif;
+    color: #1f2328;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .slide {
+    width: 1280px;
+    height: 720px;
+    padding: 46px 68px 42px 68px;
+    background: #ffffff;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+  }
+
+  .slide:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .slide-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 24px;
+  }
+
+  .slide-title {
+    font-size: 35px;
+    font-weight: 800;
+    color: #0f172a;
+    letter-spacing: 0.3px;
+  }
+
+  .slide-kicker {
+    font-size: 14px;
+    font-weight: 700;
+    color: #135d7f;
+    background: #e6f4fa;
+    padding: 5px 14px;
+    border-radius: 999px;
+  }
+
+  .slide-footer {
+    position: absolute;
+    left: 68px;
+    right: 68px;
+    bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    font-size: 12.5px;
+    color: #64748b;
+  }
+
+  /* Colors */
+  .bg-teal { background: #135d7f; }
+  .bg-teal-dark { background: #0d445e; }
+  .bg-orange { background: #e86f2c; }
+  .bg-green { background: #068a3e; }
+  .bg-line { background: #06b850; }
+  .bg-slate { background: #334155; }
+  .c-teal { color: #135d7f; }
+  .c-orange { color: #d95d1e; }
+  .c-green { color: #068a3e; }
+
+  /* ==================== SLIDE 1: COVER ==================== */
+  .slide-cover {
+    background: linear-gradient(135deg, #0d2b3e 0%, #135d7f 62%, #0e7490 100%);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 64px 86px;
+  }
+
+  .cover-badge {
+    display: inline-block;
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.16);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: #e0f2fe;
+    font-size: 16px;
+    font-weight: 700;
+    padding: 7px 18px;
+    border-radius: 999px;
+    margin-bottom: 24px;
+  }
+
+  .cover-title {
+    font-size: 46px;
+    font-weight: 800;
+    line-height: 1.24;
+    margin-bottom: 16px;
+    letter-spacing: 0.6px;
+  }
+
+  .cover-subtitle {
+    font-size: 21px;
+    color: #bae6fd;
+    margin-bottom: 28px;
+    line-height: 1.5;
+  }
+
+  .cover-meta {
+    font-size: 18px;
+    color: #e2e8f0;
+    line-height: 1.8;
+    margin-bottom: 34px;
+  }
+
+  .cover-callout {
+    background: rgba(255, 255, 255, 0.96);
+    color: #1f2328;
+    border-radius: 16px;
+    padding: 22px 28px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.18);
+  }
+
+  .cover-callout-label {
+    font-size: 16px;
+    font-weight: 800;
+    color: #068a3e;
+    margin-bottom: 6px;
+  }
+
+  .cover-callout-text {
+    font-size: 16.5px;
+    line-height: 1.65;
+    color: #334155;
+  }
+
+  .cover-pills {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 22px;
+  }
+
+  .cover-pill {
+    background: rgba(6, 199, 85, 0.22);
+    border: 1px solid rgba(134, 239, 172, 0.55);
+    color: #ecfdf5;
+    font-size: 13.5px;
+    font-weight: 700;
+    padding: 5px 14px;
+    border-radius: 999px;
+  }
+
+  /* ==================== SLIDE 2: SYSTEM OVERVIEW ==================== */
+  .intro-grid {
+    display: flex;
+    gap: 44px;
+    height: 550px;
+  }
+
+  .intro-left {
+    flex: 1.18;
+  }
+
+  .intro-desc {
+    font-size: 17.5px;
+    line-height: 1.7;
+    color: #334155;
+    margin-bottom: 20px;
+  }
+
+  .feature-cards-mini {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+
+  .f-mini {
+    background: #f4f8fb;
+    border: 1px solid #d7e7f2;
+    border-radius: 12px;
+    padding: 13px 15px;
+  }
+
+  .f-mini-title {
+    font-size: 15.5px;
+    font-weight: 800;
+    color: #135d7f;
+    margin-bottom: 4px;
+  }
+
+  .f-mini-desc {
+    font-size: 13.5px;
+    line-height: 1.5;
+    color: #475569;
+  }
+
+  .intro-right {
+    flex: 0.92;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 2px 0;
+  }
+
+  .step-row {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+    position: relative;
+  }
+
+  .step-circle {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .step-card {
+    flex: 1;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 16px 20px;
+  }
+
+  .step-card-title {
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 5px;
+  }
+
+  .step-card-desc {
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: #475569;
+  }
+
+  /* ==================== TABLES ==================== */
+  table.styled-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14.2px;
+  }
+
+  table.styled-table th {
+    background: #135d7f;
+    color: #ffffff;
+    font-weight: 700;
+    text-align: left;
+    padding: 10px 13px;
+    border-right: 1px solid rgba(255,255,255,0.22);
+  }
+
+  table.styled-table th:last-child { border-right: none; }
+
+  table.styled-table td {
+    padding: 9px 13px;
+    color: #2c3e50;
+    border-bottom: 1px solid #e2e8f0;
+    line-height: 1.45;
+  }
+
+  table.styled-table tbody tr:nth-child(even) { background: #f4f7fa; }
+
+  /* ==================== SLIDE 3: ARCHITECTURE ==================== */
+  .arch-flow-bar {
+    background: #f1f6f9;
+    border: 1px solid #d4e6f1;
+    border-radius: 12px;
+    padding: 12px 18px;
+    font-size: 14.2px;
+    line-height: 1.55;
+    color: #334155;
+    margin-top: 8px;
+  }
+
+  /* ==================== SLIDE 4: TECH & DEPLOY ==================== */
+  .two-col {
+    display: flex;
+    gap: 32px;
+    align-items: stretch;
+  }
+
+  .vm-card {
+    flex: 0.92;
+    background: #eaf4fa;
+    border-radius: 16px;
+    padding: 20px 22px;
+  }
+
+  .vm-section-title {
+    font-size: 17px;
+    font-weight: 800;
+    color: #135d7f;
+    margin-bottom: 7px;
+    margin-top: 14px;
+  }
+
+  .vm-section-title:first-child { margin-top: 0; }
+
+  .bullet-list {
+    list-style: none;
+  }
+
+  .bullet-list li {
+    position: relative;
+    padding-left: 16px;
+    font-size: 14.2px;
+    line-height: 1.56;
+    color: #334155;
+    margin-bottom: 6px;
+  }
+
+  .bullet-list li::before {
+    content: "•";
+    position: absolute;
+    left: 0;
+    color: #135d7f;
+    font-weight: 800;
+  }
+
+  /* ==================== SLIDE 5: AI & VOICE ==================== */
+  .five-steps {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+  }
+
+  .k-card {
+    width: 198px;
+    height: 224px;
+    background: #f5f8fa;
+    border: 1px solid #dce8f0;
+    border-radius: 14px;
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .k-num {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    color: #ffffff;
+    font-size: 19px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+  }
+
+  .k-title {
+    font-size: 16px;
+    font-weight: 800;
+    color: #0f172a;
+    margin-bottom: 8px;
+  }
+
+  .k-desc {
+    font-size: 13.3px;
+    line-height: 1.5;
+    color: #475569;
+  }
+
+  .k-arrow {
+    font-size: 20px;
+    color: #64748b;
+    font-weight: 800;
+  }
+
+  .two-banners {
+    display: flex;
+    gap: 24px;
+    margin-bottom: 16px;
+  }
+
+  .banner-box {
+    flex: 1;
+    border-radius: 14px;
+    padding: 18px 22px;
+    color: #ffffff;
+  }
+
+  .banner-title {
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 7px;
+  }
+
+  .banner-desc {
+    font-size: 14.2px;
+    line-height: 1.6;
+    opacity: 0.96;
+  }
+
+  .tip-bar {
+    background: #fff7ed;
+    border: 1px solid #fed7aa;
+    border-radius: 10px;
+    padding: 11px 16px;
+    font-size: 14px;
+    line-height: 1.55;
+    color: #7c2d12;
+  }
+
+  /* ==================== SLIDE 6: LINE & QUOTA ==================== */
+  .quota-meter-card {
+    background: #ecfdf5;
+    border: 1.5px solid #86efac;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-top: 14px;
+  }
+
+  .quota-bar-bg {
+    width: 100%;
+    height: 13px;
+    background: #d1fae5;
+    border-radius: 999px;
+    overflow: hidden;
+    margin: 8px 0;
+  }
+
+  .quota-bar-fill {
+    width: 8%;
+    height: 100%;
+    background: #059669;
+    border-radius: 999px;
+  }
+
+  /* ==================== SLIDE 7: ROLE ISOLATION ==================== */
+  .three-col {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    margin-bottom: 18px;
+  }
+
+  .role-card {
+    border-radius: 16px;
+    padding: 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 392px;
+  }
+
+  .role-tag {
+    display: inline-block;
+    align-self: flex-start;
+    font-size: 12.5px;
+    font-weight: 800;
+    padding: 4px 11px;
+    border-radius: 999px;
+    color: #ffffff;
+  }
+
+  .role-title {
+    font-size: 19px;
+    font-weight: 800;
+    color: #0f172a;
+  }
+
+  .rwd-strip {
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    padding: 13px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 20px;
+    font-size: 14.5px;
+    color: #334155;
+  }
+
+  /* ==================== SLIDE 8: SMART HOME ==================== */
+  .appliance-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+
+  .app-box {
+    background: #0f2433;
+    color: #f8fafc;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+
+  .app-box-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .gpio-pill {
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(56, 189, 248, 0.2);
+    color: #7dd3fc;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+
+  /* ==================== SLIDE 9: DEMO & VERIFICATION ==================== */
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  .stat-box {
+    background: #f4f8fb;
+    border: 1px solid #d5e6f2;
+    border-radius: 12px;
+    padding: 13px 14px;
+    text-align: center;
+  }
+
+  .stat-num {
+    font-size: 28px;
+    font-weight: 800;
+    color: #135d7f;
+  }
+
+  .stat-lbl {
+    font-size: 13px;
+    color: #475569;
+    margin-top: 3px;
+  }
+
+  /* ==================== SLIDE 10: REFLECTION & TEAM ==================== */
+  .reflect-cards {
+    display: flex;
+    gap: 28px;
+    margin-bottom: 24px;
+  }
+
+  .r-card {
+    flex: 1;
+    border-radius: 16px;
+    padding: 20px 24px;
+    min-height: 278px;
+  }
+
+  .r-card-title {
+    font-size: 19px;
+    font-weight: 800;
+    margin-bottom: 12px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ==================== SLIDE 1: COVER ==================== -->
+<section class="slide slide-cover">
+  <div class="cover-badge">國立高雄科技大學 ｜ 網際網路設計實習期末專題報告</div>
+  <div class="cover-title">自架 VM 智慧生活與模擬家居<br />× AI &amp; LINE 個人化推播系統</div>
+  <div class="cover-subtitle">整合語音辨識、GPS 最近測站、多人隱私隔離、實景模擬客廳與全自動運維</div>
+  <div class="cover-meta">
+    組別：第 X 組　｜　組員：組員 A（組長）、組員 B、組員 C、組員 D、組員 E<br />
+    報告日期：2026 / 12
+  </div>
+  <div class="cover-callout">
+    <div class="cover-callout-label">專題核心亮點</div>
+    <div class="cover-callout-text">
+      以 Ubuntu 22.04 VM 與可攜式本機雙模式部署 Flask 後端，整合氣象署 36 小時預報、環境部 PM2.5 測站、高科大 IAI Hub（Furen-std 文字＋Whisper 語音）與 LINE Messaging API；支援每人獨立晨報、獨立行事曆與專屬模擬智慧客廳，搭配管理員即時 200 則額度監控、手機／電腦自適應介面與斷線自癒通道，打造零硬體成本的準商用智慧生活管家。
+    </div>
+  </div>
+  <div class="cover-pills">
+    <span class="cover-pill">✔ 15/15 自動化測試通過</span>
+    <span class="cover-pill">✔ LINE 語音 + GPS 定位</span>
+    <span class="cover-pill">✔ 每人獨立設定與家電</span>
+    <span class="cover-pill">✔ 200 則官方額度監控</span>
+    <span class="cover-pill">✔ 實景客廳 + Wokwi ESP32</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 2: SYSTEM OVERVIEW ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">系統簡介與六大核心能力</h1>
+    <span class="slide-kicker">01 ｜ System Overview</span>
+  </div>
+  <div class="intro-grid">
+    <div class="intro-left">
+      <p class="intro-desc">
+        本專題打造一套可同時服務多位使用者的智慧生活與模擬家居系統。使用者無需購買實體 IoT 設備，透過手機 LINE 的文字、語音或 GPS 定位，即可即時查詢氣象與空品、管理重複提醒，並聯動個人專屬的實景客廳與 Wokwi ESP32 模擬電路。
+      </p>
+      <div class="feature-cards-mini">
+        <div class="f-mini">
+          <div class="f-mini-title">🌤️ 36 小時氣象與極端警示</div>
+          <div class="f-mini-desc">串接氣象署 3 時段趨勢、雨具指數與環境部 PM2.5，異常自動推播（每日上限 1 次）。</div>
+        </div>
+        <div class="f-mini">
+          <div class="f-mini-title">🎙️ 語音 + GPS + 多輪記憶</div>
+          <div class="f-mini-desc">LINE 語音經 ffmpeg 轉 WAV 交由高科大 Asr 辨識；傳定位自動配對最近測站；5 分鐘上下文追問。</div>
+        </div>
+        <div class="f-mini">
+          <div class="f-mini-title">🔁 重複行事曆與貪睡延後</div>
+          <div class="f-mini-desc">確定性時間解析支援「30 分後、10 分前提醒」、每日／每週自動排程與卡片一鍵延後 10 分。</div>
+        </div>
+        <div class="f-mini">
+          <div class="f-mini-title">🏠 每人獨立智慧客廳模擬</div>
+          <div class="f-mini-desc">每位好友擁有隔離的 4 項家電狀態，支援全螢幕動畫客廳與 Wokwi ESP32 即時同步。</div>
+        </div>
+        <div class="f-mini">
+          <div class="f-mini-title">🔒 多人隱私與管理總控台</div>
+          <div class="f-mini-desc">簽章 Magic-Link 個人專頁＋管理員密碼總控台，公共行事曆僅管理員可見並即時監控 200 則額度。</div>
+        </div>
+        <div class="f-mini">
+          <div class="f-mini-title">🛡️ 24/7 常駐與 RWD 適配</div>
+          <div class="f-mini-desc">防休眠、免重啟熱重載、每日 04:00 零斷線保養、5 分鐘通道自癒，並自動適配手機／電腦排版。</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="intro-right">
+      <div class="step-row">
+        <div class="step-circle bg-teal">1</div>
+        <div class="step-card">
+          <div class="step-card-title c-teal">多模態互動入口</div>
+          <div class="step-card-desc">LINE 六宮格選單、打字、按住錄音、傳送 GPS 定位，或開啟個人專屬 RWD 網頁（/my）。</div>
+        </div>
+      </div>
+      <div class="step-row">
+        <div class="step-circle bg-orange">2</div>
+        <div class="step-card">
+          <div class="step-card-title c-orange">AI 解析 × 開放資料 × 排程核心</div>
+          <div class="step-card-desc">先抓氣象署／環境部真實 JSON 再交由高科大 AI 生成接地建議；APScheduler 依每人時間獨立推播。</div>
+        </div>
+      </div>
+      <div class="step-row">
+        <div class="step-circle bg-green">3</div>
+        <div class="step-card">
+          <div class="step-card-title c-green">即時回饋 × 智慧家居聯動</div>
+          <div class="step-card-desc">LINE 回傳互動式 Flex 卡片與 Quick Reply，同步驅動個人實景客廳動畫與 Wokwi ESP32 亮燈／風扇／OLED。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>2 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 3: SYSTEM ARCHITECTURE ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">系統整體架構圖 (System Architecture)</h1>
+    <span class="slide-kicker">02 ｜ Architecture</span>
+  </div>
+  <svg width="1144" height="468" viewBox="0 0 1144 468" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="ao" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#e86f2c"/></marker>
+      <marker id="at" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#135d7f"/></marker>
+      <marker id="ag" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#068a3e"/></marker>
+      <marker id="as" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 1L10 5L0 9z" fill="#475569"/></marker>
+    </defs>
+
+    <!-- Left: Client & Simulators -->
+    <rect x="4" y="8" width="256" height="446" rx="16" fill="#fffaf5" stroke="#e86f2c" stroke-width="2.2"/>
+    <text x="132" y="38" text-anchor="middle" font-size="17" font-weight="800" fill="#d95d1e">前端互動與模擬裝置端</text>
+    <text x="132" y="58" text-anchor="middle" font-size="12.5" fill="#64748b">手機 / 電腦自動適配 (device.js + RWD)</text>
+
+    <rect x="20" y="76" width="224" height="78" rx="10" fill="#e86f2c"/>
+    <text x="132" y="108" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">👤 個人專屬頁 /my?token=</text>
+    <text x="132" y="131" text-anchor="middle" font-size="12" fill="#fff3eb">個人天氣、晨報、行事曆與私密家電</text>
+
+    <rect x="20" y="168" width="224" height="78" rx="10" fill="#0f172a"/>
+    <text x="132" y="200" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">👑 管理員總控台 /admin</text>
+    <text x="132" y="223" text-anchor="middle" font-size="12" fill="#cbd5e1">全體設定、公共行事曆、200則額度</text>
+
+    <rect x="20" y="260" width="224" height="78" rx="10" fill="#135d7f"/>
+    <text x="132" y="292" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">🏠 實景客廳 /room?token=</text>
+    <text x="132" y="315" text-anchor="middle" font-size="12" fill="#dbeff8">動畫燈光、冷氣擺葉、清淨機風扇</text>
+
+    <rect x="20" y="352" width="224" height="82" rx="10" fill="#d95d1e"/>
+    <text x="132" y="385" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">⚡ Wokwi ESP32 模擬電路</text>
+    <text x="132" y="408" text-anchor="middle" font-size="11.2" fill="#fff3eb">HTTPS 輪詢 /api/home/status</text>
+
+    <!-- Arrows Left -> Center -->
+    <line x1="262" y1="160" x2="316" y2="160" stroke="#e86f2c" stroke-width="2.5" marker-start="url(#ao)" marker-end="url(#ao)"/>
+    <text x="289" y="148" text-anchor="middle" font-size="11.5" font-weight="700" fill="#d95d1e">HTTP/S</text>
+    <line x1="262" y1="392" x2="316" y2="392" stroke="#d95d1e" stroke-width="2.2" stroke-dasharray="5,4" marker-end="url(#ao)"/>
+    <text x="289" y="380" text-anchor="middle" font-size="11" font-weight="700" fill="#d95d1e">JSON輪詢</text>
+
+    <!-- Center: Self-Hosted Server (VM / Portable) -->
+    <rect x="322" y="8" width="420" height="446" rx="16" fill="#eaf5fb" stroke="#135d7f" stroke-width="2.4"/>
+    <text x="532" y="38" text-anchor="middle" font-size="17.5" font-weight="800" fill="#135d7f">自架伺服器核心（Ubuntu 22.04 VM / 可攜式主機）</text>
+    <text x="532" y="58" text-anchor="middle" font-size="12.5" fill="#475569">防休眠 + 熱重載守護 + 每日 04:00 保養 + 5 分鐘通道自癒</text>
+
+    <rect x="342" y="74" width="380" height="66" rx="10" fill="#135d7f"/>
+    <text x="532" y="102" text-anchor="middle" font-size="15.5" font-weight="700" fill="#fff">Waitress (Win) / nginx + Gunicorn (VM)</text>
+    <text x="532" y="124" text-anchor="middle" font-size="12.2" fill="#dbeff8">Flask Web API、HMAC 驗簽、Magic-Link 權杖與管理員權限隔離</text>
+
+    <line x1="532" y1="142" x2="532" y2="158" stroke="#135d7f" stroke-width="2.2" marker-end="url(#at)"/>
+
+    <rect x="342" y="162" width="380" height="78" rx="10" fill="#0f5170"/>
+    <text x="532" y="191" text-anchor="middle" font-size="15.5" font-weight="700" fill="#fff">核心服務層 (services/*.py)</text>
+    <text x="532" y="213" text-anchor="middle" font-size="11.4" fill="#dbeff8">AI 5分記憶 / ffmpeg 語音 ｜ 氣象36h / GPS 測站 ｜ 家居</text>
+    <text x="532" y="230" text-anchor="middle" font-size="11.2" fill="#fde68a">LINE Flex / Postback / Quick Reply / Multicast / 額度查詢</text>
+
+    <line x1="532" y1="242" x2="532" y2="258" stroke="#135d7f" stroke-width="2.2" marker-end="url(#at)"/>
+
+    <rect x="342" y="262" width="380" height="74" rx="10" fill="#135d7f"/>
+    <text x="532" y="291" text-anchor="middle" font-size="15.5" font-weight="700" fill="#fff">APScheduler 排程 + SQLite (app.db)</text>
+    <text x="532" y="313" text-anchor="middle" font-size="11.8" fill="#dbeff8">每人獨立晨報、重複行程自動續排、每小時極端天氣警示</text>
+    <text x="532" y="329" text-anchor="middle" font-size="10.8" fill="#bae6fd">資料表：subscribers / events / user_devices / settings / push_logs</text>
+
+    <rect x="342" y="352" width="380" height="82" rx="10" fill="#0c3c54"/>
+    <text x="532" y="383" text-anchor="middle" font-size="15.5" font-weight="700" fill="#fff">cloudflared HTTPS Tunnel (HTTP/2)</text>
+    <text x="532" y="405" text-anchor="middle" font-size="12" fill="#dbeff8">突破校園防火牆、啟動自動同步 LINE Webhook、斷線自動重連</text>
+    <text x="532" y="423" text-anchor="middle" font-size="11.5" fill="#86efac">雙備援：Cloudflare Quick Tunnel + localhost.run SSH</text>
+
+    <!-- Arrows Center -> Right -->
+    <line x1="746" y1="100" x2="836" y2="70" stroke="#135d7f" stroke-width="2.4" marker-start="url(#at)" marker-end="url(#at)"/>
+    <line x1="746" y1="210" x2="836" y2="210" stroke="#068a3e" stroke-width="2.6" marker-start="url(#ag)" marker-end="url(#ag)"/>
+    <line x1="746" y1="392" x2="836" y2="372" stroke="#475569" stroke-width="2.2" marker-start="url(#as)" marker-end="url(#as)"/>
+
+    <!-- Right Top: Open Data & NKUST IAI -->
+    <rect x="842" y="8" width="296" height="134" rx="14" fill="#135d7f"/>
+    <text x="990" y="38" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">政府開放資料 &amp; 高科大 IAI Hub</text>
+    <text x="990" y="64" text-anchor="middle" font-size="12.5" fill="#dbeff8">• 氣象署 CWA F-C0032-001（36h 3時段）</text>
+    <text x="990" y="86" text-anchor="middle" font-size="12.5" fill="#dbeff8">• 環境部 MOENV aqx_p_432（全台測站）</text>
+    <text x="990" y="108" text-anchor="middle" font-size="12.5" fill="#fde68a">• Furen-std / Furen-omni（意圖＋接地建議）</text>
+    <text x="990" y="129" text-anchor="middle" font-size="12.5" fill="#fde68a">• Asr Whisper（語音轉繁體中文指令）</text>
+
+    <!-- Right Middle: LINE Messaging API -->
+    <rect x="842" y="158" width="296" height="122" rx="14" fill="#068a3e"/>
+    <text x="990" y="188" text-anchor="middle" font-size="16.5" font-weight="800" fill="#fff">LINE Messaging API</text>
+    <text x="990" y="213" text-anchor="middle" font-size="12.5" fill="#dcfce7">• Webhook（Text / Audio / Location / Postback）</text>
+    <text x="990" y="235" text-anchor="middle" font-size="12.5" fill="#dcfce7">• Reply 免費即時回覆 ＋ Push / Multicast 推播</text>
+    <text x="990" y="257" text-anchor="middle" font-size="12.5" fill="#fef08a">• /v2/bot/message/quota 官方免費額度查詢</text>
+
+    <!-- Right Bottom: Users on Phone -->
+    <rect x="842" y="298" width="296" height="156" rx="14" fill="#06b850"/>
+    <text x="990" y="330" text-anchor="middle" font-size="16.5" font-weight="800" fill="#fff">📱 多位好友手機（LINE App）</text>
+    <text x="990" y="356" text-anchor="middle" font-size="12.8" fill="#ecfdf5">• 六宮格圖文選單 ＋ Quick Reply 氣泡</text>
+    <text x="990" y="378" text-anchor="middle" font-size="12.8" fill="#ecfdf5">• 按麥克風說指令 ／ 傳送 GPS 位置</text>
+    <text x="990" y="400" text-anchor="middle" font-size="12.8" fill="#ecfdf5">• 各自設定 06:00 / 07:00 / 08:00 晨報</text>
+    <text x="990" y="422" text-anchor="middle" font-size="12.8" fill="#ecfdf5">• 點卡片一鍵延後 10 分或開專屬網頁</text>
+
+    <line x1="990" y1="281" x2="990" y2="296" stroke="#068a3e" stroke-width="2.5" marker-start="url(#ag)" marker-end="url(#ag)"/>
+  </svg>
+  <div class="arch-flow-bar">
+    <strong>核心資料流：</strong>
+    ① 手機 LINE（文字／語音／定位／按鈕）→ cloudflared HTTPS → Flask 驗簽與多用戶分流 → 呼叫 CWA／MOENV 真實資料與高科大 IAI → 寫入獨立 SQLite 資料表並免費 Reply 回覆；
+    ② APScheduler 每 30 秒掃描每人晨報與到點行程、每小時檢查極端天氣並更新快取；
+    ③ 實景客廳與 Wokwi ESP32 即時同步家電狀態。
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>3 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 4: TECH STACK & DEPLOYMENT ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">技術棧、雙環境部署與常駐運維</h1>
+    <span class="slide-kicker">03 ｜ Tech Stack &amp; Ops</span>
+  </div>
+  <div class="two-col">
+    <div style="flex:1.45;">
+      <table class="styled-table">
+        <thead>
+          <tr>
+            <th style="width:118px;">技術層</th>
+            <th style="width:235px;">採用工具與套件</th>
+            <th>專題實作用途</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><strong>虛擬化／系統</strong></td><td>VirtualBox + Ubuntu 22.04 / Win</td><td>提供 cloud-init 自動化 seed.iso 與隨身碟免安裝雙部署</td></tr>
+          <tr><td><strong>Web 與伺服器</strong></td><td>Python Flask + Waitress / nginx</td><td>8 執行緒穩定 WSGI、自動避開 Windows 保留埠（18080）</td></tr>
+          <tr><td><strong>排程與資料庫</strong></td><td>APScheduler + SQLite3</td><td>原子領取到期行程防重複推播、零停機 Schema 自動遷移</td></tr>
+          <tr><td><strong>AI 與語音辨識</strong></td><td>高科大 IAI（Furen-std / Asr）+ ffmpeg</td><td>自然語言解析、防幻覺建議、M4A→16kHz 降噪 WAV 轉譯</td></tr>
+          <tr><td><strong>政府開放資料</strong></td><td>CWA F-C0032-001 / MOENV aqx_p_432</td><td>36h 三時段預報、全台空氣測站 Haversine GPS 距離比對</td></tr>
+          <tr><td><strong>LINE 整合</strong></td><td>Messaging API + HMAC-SHA256</td><td>六宮格選單、Flex 卡片、Postback、Multicast 與官方額度查詢</td></tr>
+          <tr><td><strong>安全與前端</strong></td><td>itsdangerous + device.js + RWD CSS</td><td>簽章個人 Magic-Link、管理員 Session 驗證、手機／電腦自適應</td></tr>
+          <tr><td><strong>內網穿透</strong></td><td>cloudflared (HTTP/2) + SSH 備援</td><td>免公網 IP 取得 HTTPS，自動同步 Webhook 並每 5 分鐘自癒</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="vm-card">
+      <div class="vm-section-title">🖥️ Ubuntu VM 雙網卡標準部署</div>
+      <ul class="bullet-list">
+        <li><strong>規格</strong>：2 vCPU / 2 GB RAM / 20 GB，透過 <code>seed.iso</code> 開機自動安裝套件、nginx 與 systemd 服務。</li>
+        <li><strong>網卡 1 (NAT)</strong> 對外連線 API；<strong>網卡 2 (橋接)</strong> 提供區網管理連線。</li>
+      </ul>
+      <div class="vm-section-title">🧳 Windows 可攜式一鍵啟動</div>
+      <ul class="bullet-list">
+        <li>完整打包離線 <code>.venv</code>、<code>ffmpeg.exe</code>、<code>cloudflared.exe</code> 至外接硬碟，雙擊 <code>.bat</code> 一鍵上線。</li>
+      </ul>
+      <div class="vm-section-title">🛡️ 24/7 長時間常駐穩定防護</div>
+      <ul class="bullet-list">
+        <li><strong>防休眠</strong>：呼叫 Windows <code>SetThreadExecutionState</code> 允許關螢幕省電但主機不斷網（筆電僅約 NT$ 1～1.5/日）。</li>
+        <li><strong>免重啟熱重載</strong>：<code>run_hot_reload.py</code> 偵測改碼並經語法檢查後平滑載入，不中斷公開網址。</li>
+        <li><strong>每日 04:00 保養 ＋ 5 分鐘通道自癒</strong>：清記憶體與 Log（不換網址），僅在連續 2 次斷線才自動重連並重設 Webhook。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>4 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 5: AI, VOICE ASR & SCHEDULE ENGINE ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">關鍵技術：多模態 AI、語音辨識與防幻覺設計</h1>
+    <span class="slide-kicker">04 ｜ AI &amp; Voice ASR</span>
+  </div>
+  <div class="five-steps">
+    <div class="k-card">
+      <div class="k-num bg-teal">1</div>
+      <div class="k-title">LINE 語音轉檔</div>
+      <div class="k-desc">下載 M4A 語音後，經 ffmpeg 降噪正規化（dynaudnorm）轉為 16kHz 單聲道 WAV</div>
+    </div>
+    <div class="k-arrow">→</div>
+    <div class="k-card">
+      <div class="k-num bg-orange">2</div>
+      <div class="k-title">高科大 Asr 辨識</div>
+      <div class="k-desc">送入 Whisper 模型轉為繁體中文，極短結果自動無 Prompt 重試避免幻覺</div>
+    </div>
+    <div class="k-arrow">→</div>
+    <div class="k-card">
+      <div class="k-num bg-teal">3</div>
+      <div class="k-title">5 分鐘多輪記憶</div>
+      <div class="k-desc">依 userId 記憶最近查詢縣市，先問「台中天氣」再問「那明天呢？」自動承接</div>
+    </div>
+    <div class="k-arrow">→</div>
+    <div class="k-card">
+      <div class="k-num bg-green">4</div>
+      <div class="k-title">確定性時間運算</div>
+      <div class="k-desc">Python 精算「30分後、10分前提醒」、凌晨防呆、提早修改與每日／每週重複</div>
+    </div>
+    <div class="k-arrow">→</div>
+    <div class="k-card">
+      <div class="k-num bg-green">5</div>
+      <div class="k-title">資料接地生成</div>
+      <div class="k-desc">先抓 CWA/MOENV 真實 JSON 再交 Furen-std 產建議，逾時自動切換規則備援</div>
+    </div>
+  </div>
+
+  <div class="two-banners">
+    <div class="banner-box bg-teal">
+      <div class="banner-title">🔧 實戰除錯亮點①：突破語音辨識兩大關卡</div>
+      <div class="banner-desc">
+        實測發現 LINE 語音為 M4A (AAC)，直接送高科大 Asr 會回 <code>HTTP 400</code>；且過長詞彙 Prompt 會讓 Whisper 在短句錄音時產生幻覺。改採 <strong>ffmpeg 16kHz 降噪 WAV ＋ 精簡 4 字「繁體中文」Prompt</strong> 後，3 組真實語音實測辨識率 100%。
+      </div>
+    </div>
+    <div class="banner-box bg-green">
+      <div class="banner-title">⏱️ 實戰除錯亮點②：混合式時間與重複排程引擎</div>
+      <div class="banner-desc">
+        純靠 LLM 計算相對時間易將「30分後、10分前」算成過去時間或把凌晨 12:40 誤判為中午。本系統將時間加減與重複規則（<code>daily</code>／<code>weekly</code>）改由 Python 確定性運算，支援同句「建行程＋順便發天氣」，準確率 100%。
+      </div>
+    </div>
+  </div>
+
+  <div class="tip-bar">
+    <strong>🛡️ 防幻覺與高可用設計：</strong>所有溫度、降雨率、PM2.5 數據一律先由氣象署與環境部 Open Data 取得真實 JSON（含 Open-Meteo 雙重備援）再餵給 <code>Furen-std</code>（主模型）與 <code>Furen-omni</code>（備援模型），絕不讓 AI 憑空編造數值。
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>5 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 6: LINE UX, GPS & QUOTA ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">LINE 互動體驗、GPS 測站與 200 則額度管理</h1>
+    <span class="slide-kicker">05 ｜ LINE UX &amp; Quota</span>
+  </div>
+  <div class="two-col">
+    <div style="flex:1.05;">
+      <div class="f-mini" style="margin-bottom:11px;">
+        <div class="f-mini-title">🎨 六宮格視覺圖文選單 ＋ Quick Reply 快捷氣泡</div>
+        <div class="f-mini-desc">自動生成 2500×1686 六宮格 Rich Menu（今天天氣、明天天氣、行程、我到家了、我出門了、使用說明），新好友加入自動彈出「設定晨報時間／傳送定位」氣泡，零打字門檻。</div>
+      </div>
+      <div class="f-mini" style="margin-bottom:11px;">
+        <div class="f-mini-title">📍 GPS 定位精準配對最近環境部測站</div>
+        <div class="f-mini-desc">接收 LINE 位置訊息經緯度，以 Haversine 球面距離比對全台 <code>aqx_p_432</code> 測站（實測高雄市區 1.7 km 鎖定「前金站」），附一鍵 Postback 按鈕存為個人預設地點。</div>
+      </div>
+      <div class="f-mini" style="margin-bottom:11px;">
+        <div class="f-mini-title">📅 互動式 Flex 卡片（36h 趨勢 ＋ 貪睡延後）</div>
+        <div class="f-mini-desc">天氣卡片內嵌未來 3 時段溫度／降雨條與雨具指數；行事曆卡片與到點推播皆附 <strong>[💤 延後10分]</strong> 與 <strong>[🗑️ 刪除]</strong> Postback 互動鈕。</div>
+      </div>
+      <div class="f-mini">
+        <div class="f-mini-title">🚨 主動異常天氣／空品警示（防洗版冷卻）</div>
+        <div class="f-mini-desc">每小時自動掃描每人專屬測站，PM2.5 ≥ 54 或降雨 ≥ 70% 主動警示，每人每日上限 1 次，可隨時傳「關閉異常警報」切換。</div>
+      </div>
+    </div>
+
+    <div style="flex:1.05;">
+      <table class="styled-table">
+        <thead>
+          <tr>
+            <th>功能項目</th>
+            <th style="width:116px;">LINE API</th>
+            <th style="width:118px;">是否扣 200 則</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>圖文選單、打字／語音查天氣</td><td>Reply API</td><td style="color:#068a3e;font-weight:800;">✔ 免費無限</td></tr>
+          <tr><td>傳 GPS 定位、點延後／刪除鈕</td><td>Reply API</td><td style="color:#068a3e;font-weight:800;">✔ 免費無限</td></tr>
+          <tr><td>設定個人晨報、控制智慧家電</td><td>Reply API</td><td style="color:#068a3e;font-weight:800;">✔ 免費無限</td></tr>
+          <tr><td>每人每日專屬時間早安推播</td><td>Push API</td><td style="color:#d95d1e;font-weight:800;">扣 1 則／人</td></tr>
+          <tr><td>行事曆到點主動提醒</td><td>Push API</td><td style="color:#d95d1e;font-weight:800;">扣 1 則／筆</td></tr>
+          <tr><td>極端空品／大雨警示</td><td>Push API</td><td style="color:#d95d1e;font-weight:800;">最多 1 則／日</td></tr>
+          <tr><td>管理員全體即時群發</td><td>Multicast</td><td style="color:#d95d1e;font-weight:800;">扣 1 則／人</td></tr>
+        </tbody>
+      </table>
+
+      <div class="quota-meter-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="color:#065f46;font-size:15.5px;">📊 管理員專屬：LINE 官方即時額度計量</strong>
+          <span style="font-size:12.5px;color:#047857;font-weight:700;">免費查詢 API</span>
+        </div>
+        <div style="font-size:19px;font-weight:800;color:#0f172a;margin-top:6px;">
+          實測同步：已使用 <span style="color:#135d7f;">16 / 200</span> 則　<span style="color:#059669;font-size:15px;">（剩餘 184 則可用）</span>
+        </div>
+        <div class="quota-bar-bg"><div class="quota-bar-fill"></div></div>
+        <div style="font-size:12.5px;color:#334155;">串接 <code>/v2/bot/message/quota</code> 與 <code>consumption</code>，每次推播變動立即同步＋每 60 秒更新，色階進度條防超額。</div>
+      </div>
+    </div>
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>6 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 7: MULTI-USER ISOLATION & RWD ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">多人隱私隔離、分權架構與手機自適應介面</h1>
+    <span class="slide-kicker">06 ｜ Security &amp; RWD</span>
+  </div>
+  <div class="three-col">
+    <div class="role-card" style="background:#f0f9ff;border:1.5px solid #bae6fd;">
+      <span class="role-tag bg-teal">一般使用者專屬頁</span>
+      <div class="role-title">👤 /my?token=加密憑證</div>
+      <ul class="bullet-list">
+        <li>在 LINE 輸入「我的設定」或點早安卡片即獲得 <code>itsdangerous</code> 簽章連結，免記密碼。</li>
+        <li><strong>完全獨立個人中心</strong>：個人即時天氣與 36h 趨勢、專屬測站、早安時間（或關閉）、異常警報開關。</li>
+        <li><strong>個人行事曆</strong>：僅顯示本人 <code>user_id</code> 行程，支援每日／每週重複與延後 10 分。</li>
+        <li><strong>個人 AI 指令框 ＋ 私人家電</strong>，絕不看到公共行事曆或他人資料；右上保留管理員登入入口。</li>
+      </ul>
+    </div>
+
+    <div class="role-card" style="background:#fff7ed;border:1.5px solid #fed7aa;">
+      <span class="role-tag bg-orange">獨立智慧客廳</span>
+      <div class="role-title">🏠 /room?token=加密憑證</div>
+      <ul class="bullet-list">
+        <li>透過資料庫 <code>user_devices</code> 依 <code>user_id</code> 隔離每位好友的電燈、冷氣、清淨機、除濕機。</li>
+        <li>A 好友在 LINE 喊「開冷氣」不會動到 B 好友的房間。</li>
+        <li>管理員本人在 LINE 操作時，會同步鏡像至公開展示房與 Wokwi 電路，方便課堂現場投影 Demo。</li>
+        <li>無權杖訪客在公開首頁 <code>/</code> 看不到公共行事曆，呼叫 <code>/api/events</code> 一律回傳 <code>401</code>。</li>
+      </ul>
+    </div>
+
+    <div class="role-card" style="background:#ecfdf5;border:1.5px solid #a7f3d0;">
+      <span class="role-tag bg-green">管理員總控台</span>
+      <div class="role-title">👑 /admin（雙重驗證）</div>
+      <ul class="bullet-list">
+        <li><strong>本機直連免密</strong>（127.0.0.1 無代理標頭自動認證）；<strong>外部手機／學校網路</strong>須經 <code>/admin/login</code> 輸入密碼登入。</li>
+        <li><strong>全體好友總覽</strong>：檢視與代改任一好友的備註、縣市、測站、晨報時間，並一鍵發送 LINE 確認通知或單獨測推。</li>
+        <li><strong>公共＋全體行事曆管理</strong>：清楚標示建立者，可即時改時或刪除。</li>
+        <li><strong>官方 200 則額度儀表板 ＋ 40 筆稽核紀錄</strong>。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="rwd-strip">
+    <div>
+      <strong style="color:#135d7f;">📱 自動偵測手機／電腦響應式適配（device.js + RWD CSS）：</strong>
+      依螢幕寬度、觸控指標與 LINE 內建瀏覽器特徵自動切換 <code>📱 手機適配模式</code>／<code>💻 電腦寬螢幕模式</code>；手機端自動轉為單欄表單、44px 大觸控鈕、橫向 36h 預報列與 2×2 卡片按鈕網格，徹底解決文字重疊與 iOS 輸入放大跑版。
+    </div>
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>7 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 8: SMART HOME & WOKWI ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">智慧家居實景模擬與 Wokwi ESP32 聯動</h1>
+    <span class="slide-kicker">07 ｜ Smart Home IoT</span>
+  </div>
+  <div class="two-col">
+    <div style="flex:1.15;">
+      <div class="appliance-grid">
+        <div class="app-box">
+          <div class="app-box-head"><strong>💡 客廳電燈</strong><span class="gpio-pill">GPIO 2 (黃燈)</span></div>
+          <div style="font-size:13.5px;color:#cbd5e1;line-height:1.5;">喊「我到家了」立即亮燈；實景客廳同步點亮暖光光錐與室內照明。</div>
+        </div>
+        <div class="app-box">
+          <div class="app-box-head"><strong>❄️ 冷氣空調</strong><span class="gpio-pill">GPIO 4 (藍燈+伺服)</span></div>
+          <div style="font-size:13.5px;color:#cbd5e1;line-height:1.5;">最高溫 <strong>≥ 28°C</strong> 到家自動開啟；實景導風葉擺動、Wokwi 伺服馬達轉動。</div>
+        </div>
+        <div class="app-box">
+          <div class="app-box-head"><strong>🌬️ 空氣清淨機</strong><span class="gpio-pill">GPIO 16 (綠燈)</span></div>
+          <div style="font-size:13.5px;color:#cbd5e1;line-height:1.5;"><strong>PM2.5 ≥ 35 μg/m³</strong> 到家自動啟動；實景濾網扇葉高速旋轉與潔淨氣流粒子。</div>
+        </div>
+        <div class="app-box">
+          <div class="app-box-head"><strong>💧 除濕機</strong><span class="gpio-pill">GPIO 17 (橘燈)</span></div>
+          <div style="font-size:13.5px;color:#cbd5e1;line-height:1.5;"><strong>降雨機率 ≥ 60%</strong> 到家自動除濕；窗外同步呈現雨滴動畫與環境聯動。</div>
+        </div>
+      </div>
+
+      <div class="f-mini" style="background:#f0fdf4;border-color:#bbf7d0;">
+        <div class="f-mini-title" style="color:#067a36;">⚡ 一句話情境聯動 × 雙模式零成本展示</div>
+        <div class="f-mini-desc">
+          • <strong>「我到家了」</strong>：自動讀取該用戶專屬縣市／測站即時天氣與 PM2.5，依管理員可調門檻一次決定 4 台家電開關。<br />
+          • <strong>「我出門了」</strong>：一鍵關閉全部家電進入節能待機。<br />
+          • <strong>雙重視覺化</strong>：內建全螢幕 SVG 動態實景客廳（<code>/room</code>）＋ 內建虛擬 ESP32 LED/OLED 預覽 ＋ 外部 Wokwi ESP32 韌體（<code>sketch.ino</code>）。
+        </div>
+      </div>
+    </div>
+
+    <div style="flex:0.85;background:#0b1726;color:#e2f1f8;border-radius:16px;padding:22px 22px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="font-size:16.5px;font-weight:800;color:#7dd3fc;margin-bottom:10px;">📡 Wokwi ESP32 即時狀態 JSON</div>
+        <pre style="background:#020b18;border:1.5px solid #38bdf8;border-radius:10px;padding:14px;font-family:Consolas,monospace;font-size:12.8px;color:#38bdf8;line-height:1.55;overflow:hidden;">GET /api/home/status
+{
+  "city": "高雄市",
+  "temp_min": 22.0,
+  "temp_max": 29.0,
+  "pop": 10.0,
+  "pm25": 34.0,
+  "aqi": 72,
+  "light": true,
+  "ac": true,
+  "purifier": false,
+  "dehumidifier": false,
+  "room_scope": "demo"
+}</pre>
+      </div>
+      <div style="background:rgba(56,189,248,0.12);border-radius:10px;padding:13px 15px;font-size:13.5px;line-height:1.6;color:#dbeafe;">
+        <strong style="color:#fff;">OLED 同步畫面：</strong><br />
+        • 每 2 秒透過 <code>Wokwi-GUEST</code> 輪詢公開 HTTPS<br />
+        • 同步更新 4 顆彩色 LED、Servo 風扇角度與 SSD1306 OLED 四行即時數據<br />
+        • 完整韌體與電路檔收錄於 <code>02_Wokwi模擬智慧家居/</code>
+      </div>
+    </div>
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>8 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 9: DEMO & VERIFICATION ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">實測驗證結果與現場 Demo 流程</h1>
+    <span class="slide-kicker">08 ｜ Verification &amp; Demo</span>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-box"><div class="stat-num">15 / 15</div><div class="stat-lbl">單元與端對端測試全過</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:#068a3e;">100%</div><div class="stat-lbl">3 組真實 M4A 語音辨識</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:#e86f2c;">1.7 km</div><div class="stat-lbl">GPS 實測配對最近測站</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:#0f172a;">0 錯誤</div><div class="stat-lbl">線上熱重載與日誌檢核</div></div>
+  </div>
+
+  <div class="two-col">
+    <div style="flex:1.05;">
+      <table class="styled-table">
+        <thead>
+          <tr><th>實測驗證項目</th><th style="width:130px;">驗證結果</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>氣象署 36h 三時段 ＋ 環境部 PM2.5 即時串接</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>LINE 語音 M4A → ffmpeg WAV → 高科大 Asr 指令</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>LINE 傳送 GPS 定位 → Haversine 配對最近測站</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>5 分鐘多輪追問記憶（「台中天氣」→「那明天呢？」）</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>30分後／10分前提醒、每日／每週重複與延後 10 分</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>每人獨立晨報時間 ＋ 異常空品／大雨警示冷卻</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>公共行事曆僅管理員可見 ＋ 跨使用者隔離 (401/403)</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>管理員 200 則官方額度即時同步 (16 / 200)</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>實景客廳 /room ＋ Wokwi ESP32 家電同步</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>手機／電腦自動適配 ＋ 熱重載免重啟熱更新</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div style="flex:0.95;background:#f4f8fb;border:1px solid #d5e6f2;border-radius:16px;padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between;">
+      <div>
+        <div style="font-size:19px;font-weight:800;color:#135d7f;margin-bottom:14px;">🎬 課堂 3 分鐘現場 Demo 劇本</div>
+        <ul class="bullet-list" style="font-size:14.8px;">
+          <li><strong>Step 1（一鍵啟動與手機 LINE）</strong>：展示公開網址與 LINE 六宮格選單，直接<strong>按住麥克風語音問天氣</strong>並追問「那明天呢？」。</li>
+          <li><strong>Step 2（GPS 定位與重複行程）</strong>：傳送位置資訊鎖定最近測站，再說「2分鐘後提醒Demo，1分鐘前提醒」展示 Flex 卡片與一鍵延後。</li>
+          <li><strong>Step 3（個人專頁與隱私隔離）</strong>：傳「我的設定」開啟 <code>/my?token=</code> 專屬手機版面，對比外部開 <code>/</code> 看不到公共行事曆。</li>
+          <li><strong>Step 4（智慧家居即時聯動）</strong>：喊「我到家了」，現場同步亮起實景客廳動畫與 Wokwi ESP32 燈號／風扇／OLED。</li>
+          <li><strong>Step 5（管理員總控台）</strong>：開啟 <code>/admin</code> 展示全體好友個人化設定、一鍵確認推播與即時 <strong>16 / 200 官方額度計量條</strong>。</li>
+        </ul>
+      </div>
+      <div style="background:#e2f7eb;border-radius:10px;padding:11px 14px;font-size:13.5px;color:#065f46;font-weight:600;">
+        💡 所有測試腳本已強制隔離暫存資料庫，絕不汙染正式好友名單或消耗額度。
+      </div>
+    </div>
+  </div>
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>9 / 10</span>
+  </div>
+</section>
+
+<!-- ==================== SLIDE 10: REFLECTION & TEAM ==================== -->
+<section class="slide">
+  <div class="slide-header">
+    <h1 class="slide-title">專題心得、未來展望與組員分工</h1>
+    <span class="slide-kicker">09 ｜ Reflection &amp; Team</span>
+  </div>
+
+  <div class="reflect-cards">
+    <div class="r-card" style="background:#e7f8ef;border:1px solid #bbf7d0;">
+      <div class="r-card-title c-green">✅ 本次專題關鍵收穫與工程突破</div>
+      <ul class="bullet-list">
+        <li><strong>真實系統整合</strong>：從零打通 VM 雙網卡、HTTPS 內網穿透、政府 Open Data、高科大 AI/ASR 與 LINE Messaging API 全鏈路。</li>
+        <li><strong>AI 工程化思維</strong>：體會純 LLM 的算數與語音幻覺限制，透過「Python 確定性運算 ＋ Grounding 真實資料 ＋ ffmpeg 轉檔降噪」把可用性拉到準商用等級。</li>
+        <li><strong>多使用者安全與運維</strong>：落實資料庫分戶隔離、簽章憑證、官方額度監控、防休眠熱重載與斷線自癒，真正能讓多位真實好友同時穩定使用。</li>
+        <li><strong>零硬體 IoT 展示</strong>：以實景客廳動畫搭配 Wokwi ESP32，免採購硬體也能呈現高度直覺的智慧居家聯動。</li>
+      </ul>
+    </div>
+
+    <div class="r-card" style="background:#fff4ec;border:1px solid #fed7aa;">
+      <div class="r-card-title c-orange">🚀 未來進階擴充方向</div>
+      <ul class="bullet-list">
+        <li><strong>固定自訂網域（Cloudflare Named Tunnel）</strong>：申請專屬網域綁定永久 HTTPS 網址，長期運行即使重啟也完全不換連結。</li>
+        <li><strong>Google Calendar 雙向同步</strong>：串接 OAuth2 API，讓 LINE 語音建立的提醒自動同步至 Google 日曆。</li>
+        <li><strong>LINE LIFF 內嵌網頁體驗</strong>：將個人專屬頁升級為 LIFF 應用，在 LINE 內無縫免權杖開啟。</li>
+        <li><strong>串接實體智慧家電</strong>：現有 <code>/api/home/status</code> JSON 介面可直接部署至實體 ESP32 繼電器或 Matter / Home Assistant 智慧插座。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div style="font-size:19px;font-weight:800;color:#135d7f;margin-bottom:10px;">👥 組員分工</div>
+  <table class="styled-table">
+    <thead>
+      <tr>
+        <th style="width:20%;">組員 A（組長）</th>
+        <th style="width:20%;">組員 B</th>
+        <th style="width:20%;">組員 C</th>
+        <th style="width:20%;">組員 D</th>
+        <th style="width:20%;">組員 E</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>專題統籌、系統架構、權限分流與管理員總控台</td>
+        <td>氣象署／環境部 API、GPS 測站配對與高科大 AI/語音整合</td>
+        <td>LINE Bot 六宮格選單、Flex 互動卡片、排程與額度監控</td>
+        <td>RWD 手機／電腦前端、個人專頁與實景客廳動畫</td>
+        <td>Wokwi ESP32 模擬、VM / 可攜式部署、自動化測試與簡報</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="slide-footer">
+    <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
+    <span>10 / 10</span>
+  </div>
+</section>
+
+</body>
+</html>

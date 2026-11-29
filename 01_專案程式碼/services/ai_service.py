@@ -1,0 +1,706 @@
+"""NKUST IAI Hub LLM client (Furen-std primary, Furen-omni fallback) with exact Python time math."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+import requests
+
+from config import BASE_DIR, Config, normalize_city_name, now_taipei
+from services.weather_service import build_rule_based_advice
+
+WEEKDAY_ZH = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
+WEEKDAY_MAP = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
+
+
+def strip_thinking_and_extract_json(raw_text: str) -> dict[str, Any] | None:
+    """Clean <think> tags or markdown code fences and parse the first JSON object."""
+    if not raw_text:
+        return None
+    cleaned = re.sub(r"<think>.*?</think>", "", raw_text, flags=re.DOTALL | re.IGNORECASE)
+    cleaned = cleaned.strip()
+
+    fence_match = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL)
+    if fence_match:
+        cleaned = fence_match.group(1)
+
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return None
+
+    candidate = cleaned[start : end + 1]
+    try:
+        parsed = json.loads(candidate)
+        return parsed if isinstance(parsed, dict) else None
+    except json.JSONDecodeError:
+        return None
+
+
+def strip_thinking_text(raw_text: str) -> str:
+    """Remove optional reasoning tags from model text output."""
+    cleaned = re.sub(r"<think>.*?</think>", "", raw_text or "", flags=re.DOTALL | re.IGNORECASE)
+    return cleaned.strip()
+
+
+def _has_weather_request(msg: str) -> bool:
+    low = msg.lower()
+    return any(k in low for k in ("天氣", "氣象", "預報", "下雨", "帶傘", "pm2.5", "pm25", "空氣"))
+
+
+def _clean_event_title(raw_title: str) -> str:
+    title = (raw_title or "").strip(" ：:，,。！？!?的")
+    # Strip trailing clauses like "然後順便發一下天氣預報" or "然後是10分鐘前的提醒"
+    title = re.sub(r"(?:然後|順便|並且|並|且).*", "", title)
+    title = re.sub(r"(?:提醒我?|幫我設.*|設一個.*|的提醒)$", "", title)
+    title = title.strip(" ：:，,。！？!?要")
+    return title or "提醒事項"
+
+
+def _compute_reminder_time(
+    now_dt: datetime,
+    raw_msg: str,
+    offset_minutes: int | None = None,
+    event_time_str: str | None = None,
+    advance_minutes: int = 0,
+) -> tuple[datetime | None, datetime | None]:
+    """Compute exact (event_dt, remind_dt) in Python so LLM never fails clock math."""
+    event_dt: datetime | None = None
+    adv = max(0, min(1440, int(advance_minutes or 0)))
+
+    if offset_minutes is not None and offset_minutes > 0:
+        event_dt = now_dt + timedelta(minutes=int(offset_minutes))
+    elif event_time_str and re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$", event_time_str.strip()):
+        naive = datetime.strptime(event_time_str.strip(), "%Y-%m-%d %H:%M")
+        event_dt = naive.replace(tzinfo=now_dt.tzinfo)
+
+        # Taiwan midnight rule: at 00:xx (上午 12:xx), user saying "12:40" without "中午" means 00:40!
+        if (
+            now_dt.hour == 0
+            and event_dt.date() == now_dt.date()
+            and event_dt.hour == 12
+            and "中午" not in raw_msg
+            and "下午" not in raw_msg
+        ):
+            midnight_candidate = event_dt.replace(hour=0)
+            if midnight_candidate >= now_dt - timedelta(minutes=1):
+                event_dt = midnight_candidate
+
+    if event_dt is None:
+        return None, None
+
+    remind_dt = event_dt - timedelta(minutes=adv)
+    return event_dt, remind_dt
+
+
+class AIService:
+    def __init__(self) -> None:
+        self.base_url = Config.AI_API_BASE_URL.rstrip("/")
+        self.api_key = Config.AI_API_KEY
+        self.primary_model = Config.AI_MODEL_NAME
+        self.fallback_model = Config.AI_FALLBACK_MODEL
+        self.timeout = Config.AI_TIMEOUT_SECONDS
+        # Per-user short-term multi-turn context (TTL: 5 minutes)
+        self._memory: dict[str, dict[str, Any]] = {}
+
+    def remember_context(self, user_id: str, **fields: Any) -> None:
+        uid = (user_id or "default").strip() or "default"
+        ctx = self._memory.get(uid, {})
+        ctx.update({k: v for k, v in fields.items() if v is not None})
+        ctx["ts"] = time.time()
+        self._memory[uid] = ctx
+
+    def get_recent_context(self, user_id: str, ttl_seconds: int = 300) -> dict[str, Any]:
+        uid = (user_id or "default").strip() or "default"
+        ctx = self._memory.get(uid)
+        if not ctx or (time.time() - float(ctx.get("ts", 0))) > ttl_seconds:
+            return {}
+        return dict(ctx)
+
+    @staticmethod
+    def _find_ffmpeg() -> str | None:
+        """Locate ffmpeg executable from PATH, portable drive tools folder, or common Windows WinGet paths."""
+        found = shutil.which("ffmpeg")
+        if found:
+            return found
+        portable_cand = BASE_DIR.parent / "03_虛擬機與部署工具" / "安裝檔放這裡" / "ffmpeg.exe"
+        if portable_cand.is_file():
+            return str(portable_cand)
+        local_app = os.environ.get("LOCALAPPDATA", "")
+        if local_app:
+            winget_root = Path(local_app) / "Microsoft" / "WinGet" / "Packages"
+            if winget_root.exists():
+                for cand in winget_root.glob("Gyan.FFmpeg*/*/bin/ffmpeg.exe"):
+                    if cand.is_file():
+                        return str(cand)
+        return None
+
+    @classmethod
+    def _convert_audio_to_wav(cls, audio_bytes: bytes, src_ext: str = ".m4a") -> bytes | None:
+        """Convert LINE M4A/AAC voice audio to 16kHz mono PCM WAV required by NKUST Whisper Asr."""
+        if not audio_bytes:
+            return None
+        if audio_bytes[:4] == b"RIFF" and audio_bytes[8:12] == b"WAVE":
+            return audio_bytes
+        ffmpeg_bin = cls._find_ffmpeg()
+        if not ffmpeg_bin:
+            return None
+        try:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                in_path = Path(tmpdir) / f"input{src_ext}"
+                out_path = Path(tmpdir) / "output.wav"
+                in_path.write_bytes(audio_bytes)
+                proc = subprocess.run(
+                    [
+                        ffmpeg_bin,
+                        "-y",
+                        "-hide_banner",
+                        "-loglevel",
+                        "error",
+                        "-i",
+                        str(in_path),
+                        "-af",
+                        "highpass=f=80,dynaudnorm=f=150:g=15",
+                        "-ar",
+                        "16000",
+                        "-ac",
+                        "1",
+                        "-c:a",
+                        "pcm_s16le",
+                        "-f",
+                        "wav",
+                        str(out_path),
+                    ],
+                    capture_output=True,
+                    timeout=15,
+                    check=False,
+                )
+                if proc.returncode == 0 and out_path.is_file() and out_path.stat().st_size > 44:
+                    return out_path.read_bytes()
+        except Exception:
+            pass
+        return None
+
+    def transcribe_audio(
+        self, audio_bytes: bytes, filename: str = "voice.m4a"
+    ) -> tuple[str | None, str]:
+        """Convert LINE M4A voice message to 16kHz WAV and transcribe via NKUST IAI Hub Asr (Whisper)."""
+        if not self.api_key or not self.base_url or not audio_bytes:
+            return None, "missing_key_or_audio"
+        ext = Path(filename).suffix.lower() or ".m4a"
+        wav_bytes = self._convert_audio_to_wav(audio_bytes, src_ext=ext)
+        if wav_bytes:
+            upload_file = ("voice.wav", wav_bytes, "audio/wav")
+        else:
+            upload_file = (filename, audio_bytes, "audio/m4a")
+
+        def _call_asr(use_short_prompt: bool) -> tuple[str | None, str]:
+            form: dict[str, str] = {
+                "model": "Asr",
+                "language": "zh",
+                "response_format": "json",
+            }
+            if use_short_prompt:
+                # Keep prompt minimal ("繁體中文"); long prompts poison Whisper decoder on short clips
+                form["prompt"] = "繁體中文"
+            resp = requests.post(
+                f"{self.base_url}/audio/transcriptions",
+                headers={"Authorization": f"Bearer {self.api_key}"},
+                files={"file": upload_file},
+                data=form,
+                timeout=20,
+            )
+            if resp.status_code != 200:
+                return None, f"HTTP {resp.status_code}: {resp.text[:160]}"
+            text = str(resp.json().get("text", "")).strip()
+            cleaned = re.sub(r"^[\s.,!?;:。，！？；：\-_]+|[\s.,!?;:。，！？；：\-_]+$", "", text)
+            return (cleaned or None), "Asr"
+
+        try:
+            text, info = _call_asr(use_short_prompt=True)
+            # If result is suspiciously short (<= 1 char), retry once without prompt for safety
+            if info == "Asr" and (not text or len(text) <= 1):
+                retry_text, retry_info = _call_asr(use_short_prompt=False)
+                if retry_info == "Asr" and retry_text and len(retry_text) > len(text or ""):
+                    return retry_text, retry_info
+            return text, info
+        except Exception as exc:
+            return None, str(exc)
+
+    def _chat(self, messages: list[dict[str, str]], temperature: float = 0.2) -> tuple[str | None, str]:
+        """Call NKUST IAI Hub /v1/chat/completions with automatic fallback model."""
+        if not self.api_key or not self.base_url:
+            return None, "missing_key"
+
+        url = f"{self.base_url}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        models_to_try = [self.primary_model]
+        if self.fallback_model and self.fallback_model != self.primary_model:
+            models_to_try.append(self.fallback_model)
+
+        last_err = "unknown"
+        for model_name in models_to_try:
+            try:
+                resp = requests.post(
+                    url,
+                    headers=headers,
+                    json={
+                        "model": model_name,
+                        "messages": messages,
+                        "temperature": temperature,
+                    },
+                    timeout=self.timeout,
+                )
+                resp.raise_for_status()
+                data = resp.json()
+                content = data["choices"][0]["message"]["content"]
+                return strip_thinking_text(content), model_name
+            except Exception as exc:
+                last_err = f"{model_name}: {exc}"
+                continue
+        return None, last_err
+
+    def _parse_deterministic_schedule(
+        self, msg: str, now_dt: datetime
+    ) -> dict[str, Any] | None:
+        """Exact Python parser for per-user morning time/city, relative offsets, advance notices, and shift/cancel edits."""
+        # 0. Per-user personal morning push time / city settings:
+        #    e.g. "每天早上7點推播", "晨報改07:30", "設定早上8點半報天氣", "關閉晨報", "我的城市改台北", "我的設定"
+        if msg in ("我的設定", "個人設定", "查看設定", "晨報時間"):
+            return {"intent": "get_my_prefs", "parser": "rule_exact"}
+
+        if any(k in msg for k in ("關閉晨報", "取消晨報", "停止晨報", "不要早安", "關閉早安")):
+            return {"intent": "set_my_prefs", "morning_time": "OFF", "parser": "rule_exact"}
+
+        if any(k in msg for k in ("關閉異常警報", "關閉天氣警報", "關閉警示", "不要警報")):
+            return {"intent": "set_my_prefs", "alert_enabled": False, "parser": "rule_exact"}
+        if any(k in msg for k in ("開啟異常警報", "開啟天氣警報", "開啟警示")):
+            return {"intent": "set_my_prefs", "alert_enabled": True, "parser": "rule_exact"}
+
+        # 0b. Recurring reminders: "每天晚上10點提醒我吃藥", "每週一早上8點提醒開會"
+        m_weekly = re.search(
+            r"每(?:個)?(?:週|周|禮拜|星期)([一二三四五六日天])\s*(早上|上午|中午|下午|晚上)?\s*(\d{1,2})\s*(?:[:：](\d{2})|點\s*(半|\d{1,2})?)",
+            msg,
+        )
+        if m_weekly and any(k in msg for k in ("提醒", "行程", "行事曆", "開會", "吃藥", "報告", "運動", "打卡")):
+            target_wd = WEEKDAY_MAP[m_weekly.group(1)]
+            period = m_weekly.group(2) or ""
+            hh = int(m_weekly.group(3))
+            mm = int(m_weekly.group(4)) if m_weekly.group(4) else (
+                30 if m_weekly.group(5) == "半" else (int(m_weekly.group(5)) if m_weekly.group(5) and m_weekly.group(5).isdigit() else 0)
+            )
+            if period in ("下午", "晚上") and 1 <= hh <= 11:
+                hh += 12
+            days_ahead = (target_wd - now_dt.weekday()) % 7
+            cand_date = (now_dt + timedelta(days=days_ahead)).date()
+            event_dt = datetime(cand_date.year, cand_date.month, cand_date.day, hh, mm, tzinfo=now_dt.tzinfo)
+            if event_dt <= now_dt:
+                event_dt += timedelta(days=7)
+            tail = msg[m_weekly.end() :]
+            tail = re.sub(r"^(?:分)?(?:提醒我?|要|去)", "", tail.strip())
+            return {
+                "intent": "create_event",
+                "title": _clean_event_title(tail),
+                "event_time": event_dt.strftime("%Y-%m-%d %H:%M"),
+                "remind_at": event_dt.strftime("%Y-%m-%d %H:%M"),
+                "advance_minutes": 0,
+                "repeat_rule": "weekly",
+                "include_weather": _has_weather_request(msg),
+                "parser": "rule_exact",
+            }
+
+        m_daily = re.search(
+            r"(?:每天|每日)\s*(早上|上午|中午|下午|晚上)?\s*(\d{1,2})\s*(?:[:：](\d{2})|點\s*(半|\d{1,2})?)",
+            msg,
+        )
+        if m_daily and "提醒" in msg and not any(k in msg for k in ("晨報", "早安", "報天氣", "推播")):
+            period = m_daily.group(1) or ""
+            hh = int(m_daily.group(2))
+            mm = int(m_daily.group(3)) if m_daily.group(3) else (
+                30 if m_daily.group(4) == "半" else (int(m_daily.group(4)) if m_daily.group(4) and m_daily.group(4).isdigit() else 0)
+            )
+            if period in ("下午", "晚上") and 1 <= hh <= 11:
+                hh += 12
+            event_dt = datetime(now_dt.year, now_dt.month, now_dt.day, hh, mm, tzinfo=now_dt.tzinfo)
+            if event_dt <= now_dt:
+                event_dt += timedelta(days=1)
+            tail = msg[m_daily.end() :]
+            tail = re.sub(r"^(?:分)?(?:提醒我?|要|去)", "", tail.strip())
+            return {
+                "intent": "create_event",
+                "title": _clean_event_title(tail),
+                "event_time": event_dt.strftime("%Y-%m-%d %H:%M"),
+                "remind_at": event_dt.strftime("%Y-%m-%d %H:%M"),
+                "advance_minutes": 0,
+                "repeat_rule": "daily",
+                "include_weather": _has_weather_request(msg),
+                "parser": "rule_exact",
+            }
+
+        if any(k in msg for k in ("晨報", "早安", "每天", "每日")) and any(
+            k in msg for k in ("點", ":", "：", "推播", "提醒", "報天氣", "設定", "改")
+        ):
+            m_hm = re.search(r"(下午|晚上)?\s*(\d{1,2})\s*[:：]\s*(\d{2})", msg)
+            m_zh = re.search(r"(下午|晚上)?\s*(\d{1,2})\s*點\s*(半|\d{1,2})?", msg)
+            hh, mm = None, 0
+            if m_hm:
+                hh, mm = int(m_hm.group(2)), int(m_hm.group(3))
+                if m_hm.group(1) and 1 <= hh <= 11:
+                    hh += 12
+            elif m_zh:
+                hh = int(m_zh.group(2))
+                if m_zh.group(1) and 1 <= hh <= 11:
+                    hh += 12
+                tail = m_zh.group(3)
+                mm = 30 if tail == "半" else (int(tail) if tail and tail.isdigit() else 0)
+            if hh is not None and 0 <= hh <= 23 and 0 <= mm <= 59:
+                city_cand = normalize_city_name(msg, default="")
+                return {
+                    "intent": "set_my_prefs",
+                    "morning_time": f"{hh:02d}:{mm:02d}",
+                    "city": city_cand if city_cand else "",
+                    "parser": "rule_exact",
+                }
+
+        if any(k in msg for k in ("我的城市", "預設城市", "地區改", "城市改")):
+            city_cand = normalize_city_name(msg, default="")
+            if city_cand:
+                return {"intent": "set_my_prefs", "city": city_cand, "parser": "rule_exact"}
+
+        # 1. Modify latest reminder: "幫我把提醒提早10分鐘" / "延後15分鐘" / "提前5分鐘"
+        shift_earlier = re.search(r"(?:提早|提前|往前)\s*(\d+)\s*分鐘", msg)
+        shift_later = re.search(r"(?:延後|往後|推遲|晚)\s*(\d+)\s*分鐘", msg)
+        has_future_offset = bool(re.search(r"(\d+)\s*(?:分鐘|小時|個小時)後", msg))
+        has_clock_time = bool(re.search(r"\d{1,2}\s*[:：點]\s*\d{0,2}", msg))
+
+        if (shift_earlier or shift_later) and not has_future_offset and not has_clock_time:
+            if any(k in msg for k in ("提醒", "行程", "剛剛", "把", "改", "調")):
+                mins = int((shift_earlier or shift_later).group(1))
+                delta = -mins if shift_earlier else mins
+                return {
+                    "intent": "update_event",
+                    "shift_minutes": delta,
+                    "parser": "rule_exact",
+                }
+
+        # 2. Delete / cancel latest reminder: "取消剛剛的提醒" / "刪除最後一個提醒"
+        if any(k in msg for k in ("取消", "刪除", "刪掉")) and any(k in msg for k in ("提醒", "行程", "剛剛")):
+            return {"intent": "delete_event", "parser": "rule_exact"}
+
+        # 3. Relative duration + optional advance notice:
+        #    e.g. "我30分鐘後要出門，然後是10分鐘前的提醒" or "2小時後開會，提早15分鐘提醒"
+        offset_mins: int | None = None
+        m_min = re.search(r"(\d+)\s*分鐘後", msg)
+        m_hr = re.search(r"(\d+)\s*(?:個)?小時後", msg)
+        if m_min:
+            offset_mins = int(m_min.group(1))
+        elif m_hr:
+            offset_mins = int(m_hr.group(1)) * 60
+
+        adv_mins = 0
+        m_adv = re.search(r"(?:(\d+)\s*分鐘前|(?:提早|提前)\s*(\d+)\s*分鐘)", msg)
+        if m_adv:
+            adv_mins = int(m_adv.group(1) or m_adv.group(2))
+
+        if offset_mins is not None:
+            event_dt, remind_dt = _compute_reminder_time(
+                now_dt, msg, offset_minutes=offset_mins, advance_minutes=adv_mins
+            )
+            assert event_dt is not None and remind_dt is not None
+
+            # Extract clean title after "X分鐘後"
+            after_offset = re.split(r"\d+\s*(?:分鐘|個?小時)後", msg, maxsplit=1)[1]
+            after_offset = re.sub(r"^(?:提醒我?|要|去)", "", after_offset.strip())
+            title = _clean_event_title(after_offset)
+            return {
+                "intent": "create_event",
+                "title": title,
+                "event_time": event_dt.strftime("%Y-%m-%d %H:%M"),
+                "remind_at": remind_dt.strftime("%Y-%m-%d %H:%M"),
+                "advance_minutes": adv_mins,
+                "include_weather": _has_weather_request(msg),
+                "parser": "rule_exact",
+            }
+
+        # 4. Same-day explicit clock time like "我12:40的時候要出門提醒我，然後順便發一下天氣預報"
+        m_clock = re.search(r"(?:(明天|明日|今天|今日|上午|早上|凌晨|下午|晚上|中午)\s*)?(\d{1,2})\s*[:：]\s*(\d{2})", msg)
+        if m_clock and any(k in msg for k in ("提醒", "行程", "行事曆", "設一個", "出門", "開會")):
+            prefix = m_clock.group(1) or ""
+            hour = int(m_clock.group(2))
+            minute = int(m_clock.group(3))
+            if 0 <= hour <= 23 and 0 <= minute <= 59:
+                day_offset = 1 if prefix in ("明天", "明日") else 0
+                if prefix in ("下午", "晚上") and 1 <= hour <= 11:
+                    hour += 12
+                elif prefix in ("凌晨",) and hour == 12:
+                    hour = 0
+                elif not prefix and hour == 12 and now_dt.hour == 0:
+                    # Midnight 00:xx -> "12:40" means 00:40
+                    hour = 0
+
+                target_date = (now_dt + timedelta(days=day_offset)).date()
+                event_dt = datetime(
+                    target_date.year, target_date.month, target_date.day, hour, minute, tzinfo=now_dt.tzinfo
+                )
+                # If no day specified and time already passed earlier today, check +12h (e.g. 3:30 -> 15:30) else tomorrow
+                if day_offset == 0 and event_dt < now_dt:
+                    if not prefix and 1 <= hour <= 11 and event_dt + timedelta(hours=12) >= now_dt:
+                        event_dt = event_dt + timedelta(hours=12)
+                    elif not prefix:
+                        event_dt = event_dt + timedelta(days=1)
+
+                remind_dt = event_dt - timedelta(minutes=adv_mins)
+                after_clock = msg[m_clock.end() :]
+                after_clock = re.sub(r"^(?:的時候|時|分)?(?:要|去)?", "", after_clock.strip())
+                title = _clean_event_title(after_clock)
+                return {
+                    "intent": "create_event",
+                    "title": title,
+                    "event_time": event_dt.strftime("%Y-%m-%d %H:%M"),
+                    "remind_at": remind_dt.strftime("%Y-%m-%d %H:%M"),
+                    "advance_minutes": adv_mins,
+                    "include_weather": _has_weather_request(msg),
+                    "parser": "rule_exact",
+                }
+
+        return None
+
+    def fallback_parse_intent(
+        self, text: str, default_city: str, now_dt: datetime | None = None
+    ) -> dict[str, Any]:
+        """Deterministic rule parser used for instant commands and AI API fallback."""
+        now_dt = now_dt or now_taipei()
+        msg = (text or "").strip()
+
+        if any(k in msg for k in ("我到家", "到家了", "回家模式", "準備回家")):
+            return {"intent": "home_arrive", "parser": "rule"}
+
+        if any(k in msg for k in ("我出門", "出門了", "離家模式", "全部關閉", "全關")):
+            return {"intent": "home_leave", "parser": "rule"}
+
+        # Single device manual control
+        device_map = {
+            "客廳燈": "living_light",
+            "電燈": "living_light",
+            "燈": "living_light",
+            "冷氣": "air_conditioner",
+            "空調": "air_conditioner",
+            "清淨機": "air_purifier",
+            "空氣清淨": "air_purifier",
+            "除濕機": "dehumidifier",
+            "除濕": "dehumidifier",
+        }
+        for keyword, dev_id in device_map.items():
+            if keyword in msg:
+                if any(w in msg for w in ("關", "停", "off", "OFF")):
+                    return {
+                        "intent": "home_control",
+                        "device": dev_id,
+                        "action": "off",
+                        "parser": "rule",
+                    }
+                if any(w in msg for w in ("開", "啟", "on", "ON")):
+                    return {
+                        "intent": "home_control",
+                        "device": dev_id,
+                        "action": "on",
+                        "parser": "rule",
+                    }
+
+        sched = self._parse_deterministic_schedule(msg, now_dt)
+        if sched:
+            return sched
+
+        if any(k in msg for k in ("行程", "行事曆", "待辦", "提醒列表")):
+            return {"intent": "list_events", "parser": "rule"}
+
+        if _has_weather_request(msg) or any(k in msg for k in ("穿什麼", "溫度", "幾度")):
+            day = "tomorrow" if "明天" in msg or "明日" in msg else "today"
+            city = normalize_city_name(msg, default=default_city)
+            return {
+                "intent": "query_weather",
+                "city": city,
+                "day": day,
+                "question": msg,
+                "parser": "rule",
+            }
+
+        if any(k in msg.lower() for k in ("help", "指令", "功能", "說明", "怎麼用", "你好", "哈囉")):
+            return {"intent": "help", "parser": "rule"}
+
+        return {"intent": "unknown", "raw": msg, "parser": "rule"}
+
+    def parse_user_intent(
+        self,
+        text: str,
+        default_city: str = "高雄市",
+        now_dt: datetime | None = None,
+        user_id: str = "",
+    ) -> dict[str, Any]:
+        """Combine exact Python time math, 5-min multi-turn memory, and NKUST AI."""
+        now_dt = now_dt or now_taipei()
+        msg = (text or "").strip()
+        recent = self.get_recent_context(user_id) if user_id else {}
+        effective_city = default_city
+
+        # Multi-turn follow-up detection: e.g. "那明天呢？", "要帶傘嗎？", "空氣好嗎？"
+        explicit_city = normalize_city_name(msg, default="")
+        if not explicit_city and recent.get("last_city"):
+            if any(k in msg for k in ("那明天", "明天呢", "那今天", "要帶傘", "會下雨", "空氣", "PM2.5", "pm2.5", "那邊", "那裡")):
+                effective_city = recent["last_city"]
+                if msg in ("那明天呢", "那明天呢？", "明天呢", "明天呢？"):
+                    return {
+                        "intent": "query_weather",
+                        "city": effective_city,
+                        "day": "tomorrow",
+                        "question": f"{effective_city}明天天氣如何",
+                        "parser": "memory_followup",
+                    }
+
+        rule_result = self.fallback_parse_intent(msg, effective_city, now_dt)
+
+        # Fast-path unambiguous commands AND exact Python math schedules (100% immune to LLM arithmetic bugs!)
+        if msg in ("天氣", "今天天氣", "明天天氣", "PM2.5", "pm2.5", "我到家了", "我出門了", "行程", "指令", "說明"):
+            return rule_result
+        if rule_result.get("parser") == "rule_exact":
+            return rule_result
+        if rule_result.get("intent") in ("home_arrive", "home_leave", "home_control", "list_events"):
+            return rule_result
+
+        weekday = WEEKDAY_ZH[now_dt.weekday()]
+        now_label = f"{now_dt.strftime('%Y-%m-%d %H:%M')} ({weekday})"
+        system_prompt = (
+            "你是智慧生活管家的意圖解析器。請只輸出一個合法 JSON 物件，不要任何解釋或額外文字。\n"
+            f"現在台灣時間（24小時制）是：{now_label}，預設城市是：{effective_city}。\n"
+            "可用 intent 類型：\n"
+            '1. 建立行事曆提醒：{"intent":"create_event","title":"簡短事件名稱","event_time":"YYYY-MM-DD HH:MM 或留空","offset_minutes":0,"advance_minutes":0,"include_weather":false}\n'
+            "   ★ 規則：\n"
+            "   - 若說「30分鐘後要出門，10分鐘前提醒」：填 offset_minutes=30, advance_minutes=10（不要自己加減時間，交給後端算！）\n"
+            "   - 若說明確時間如「明天下午三點提醒交報告」：填 event_time=\"YYYY-MM-DD 15:00\", offset_minutes=0, advance_minutes=0\n"
+            "   - 若現在是凌晨 00:xx，使用者說「12:40」且未提中午，代表 00:40（不是 12:40）\n"
+            "   - 若同句要求順便查/發天氣預報，include_weather 設為 true\n"
+            '2. 修改最新一筆提醒時間：{"intent":"update_event","shift_minutes":-10,"new_remind_at":""}（提早填負數、延後填正數）\n'
+            '3. 取消最新一筆提醒：{"intent":"delete_event"}\n'
+            '4. 查詢天氣/空氣/穿衣：{"intent":"query_weather","city":"官方縣市名(含市或縣，用臺不用台)","day":"today或tomorrow","question":"原問題"}\n'
+            '5. 回家模式：{"intent":"home_arrive"}\n'
+            '6. 離家模式：{"intent":"home_leave"}\n'
+            '7. 控制單一家電：{"intent":"home_control","device":"living_light或air_conditioner或air_purifier或dehumidifier","action":"on或off"}\n'
+            '8. 查看行程：{"intent":"list_events"}\n'
+            '9. 其他或求助：{"intent":"help"}'
+        )
+
+        raw_reply, model_used = self._chat(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": msg},
+            ],
+            temperature=0.1,
+        )
+        parsed = strip_thinking_and_extract_json(raw_reply or "")
+        if not parsed or "intent" not in parsed:
+            return rule_result
+
+        intent = str(parsed.get("intent", "help"))
+        if intent == "create_event":
+            offset_val = int(parsed.get("offset_minutes") or 0) or None
+            adv_val = int(parsed.get("advance_minutes") or 0)
+            ev_time_str = str(parsed.get("event_time") or parsed.get("remind_at") or "").strip()
+            event_dt, remind_dt = _compute_reminder_time(
+                now_dt,
+                msg,
+                offset_minutes=offset_val,
+                event_time_str=ev_time_str,
+                advance_minutes=adv_val,
+            )
+            if event_dt is None or remind_dt is None:
+                return rule_result
+            return {
+                "intent": "create_event",
+                "title": _clean_event_title(str(parsed.get("title") or "提醒事項")),
+                "event_time": event_dt.strftime("%Y-%m-%d %H:%M"),
+                "remind_at": remind_dt.strftime("%Y-%m-%d %H:%M"),
+                "advance_minutes": adv_val,
+                "include_weather": bool(parsed.get("include_weather")) or _has_weather_request(msg),
+                "parser": f"ai:{model_used}",
+            }
+
+        if intent == "update_event":
+            return {
+                "intent": "update_event",
+                "shift_minutes": int(parsed.get("shift_minutes") or 0),
+                "new_remind_at": str(parsed.get("new_remind_at") or "").strip(),
+                "parser": f"ai:{model_used}",
+            }
+
+        if intent == "query_weather":
+            return {
+                "intent": "query_weather",
+                "city": normalize_city_name(parsed.get("city"), default=effective_city),
+                "day": "tomorrow" if parsed.get("day") == "tomorrow" else "today",
+                "question": msg,
+                "parser": f"ai:{model_used}",
+            }
+
+        parsed["parser"] = f"ai:{model_used}"
+        return parsed
+
+    def generate_grounded_advice(
+        self,
+        weather: dict[str, Any],
+        user_question: str = "",
+        today_events: list[dict[str, Any]] | None = None,
+    ) -> tuple[str, str]:
+        """Generate grounded outfit/umbrella/home advice using ONLY real Open Data JSON."""
+        fallback_text = weather.get("rule_advice") or build_rule_based_advice(weather)
+        events_summary = "無排定行程"
+        if today_events:
+            events_summary = "、".join(
+                f"{e['remind_at'][-5:]} {e['title']}" for e in today_events[:5]
+            )
+
+        grounded_context = {
+            "city": weather.get("city"),
+            "day": weather.get("day_label", "今天"),
+            "weather": weather.get("wx"),
+            "min_temp_c": weather.get("min_temp"),
+            "max_temp_c": weather.get("max_temp"),
+            "rain_probability_pct": weather.get("pop"),
+            "station": weather.get("station"),
+            "pm25_ug_m3": weather.get("pm25"),
+            "aqi": weather.get("aqi"),
+            "air_status": weather.get("air_status"),
+            "today_events": events_summary,
+        }
+
+        system_prompt = (
+            "你是親切、專業的台灣智慧生活與出門小管家。請務必「嚴格根據」提供的真實氣象與空品 JSON 數據回答，"
+            "不可編造數據。請用繁體中文回覆 2～3 句精簡實用的建議（總字數 110 字以內），包含穿衣、是否帶傘/口罩、"
+            "以及若有高溫/高PM2.5/高降雨時提醒家電開關；若有今日行程也自然提醒。"
+        )
+        user_prompt = (
+            f"真實觀測與預報資料：{json.dumps(grounded_context, ensure_ascii=False)}\n"
+            f"使用者問題：{user_question or '請給我今日早安出門與居家建議'}"
+        )
+
+        reply, model_used = self._chat(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.35,
+        )
+        if reply:
+            return reply[:260], f"ai:{model_used}"
+        return fallback_text, "rule_fallback"

@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>👤 {{ display_name }} 的專屬智慧管家</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>👤 {{ display_name }} 的專屬智慧生活空間</h1>
+        <p class="subtitle">個人獨立頁面：僅顯示並管理您自己的天氣測站、專屬智慧客廳、晨報時間與個人行事曆</p>
+      </div>
+      <div class="status-pills">
+        <span class="pill pill-ok">🔒 個人隱私隔離中</span>
+        <span class="pill" id="deviceModeBadge">📱 自動偵測中</span>
+        <a class="btn btn-sm btn-orange" href="/room?token={{ token | urlencode }}" target="_blank">🏠 開啟全螢幕專屬客廳</a>
+        <a class="btn btn-sm btn-dark" href="/admin">🔐 管理員登入</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="toast-area" id="myToast" hidden style="margin-top:0;"></div>
+
+    <!-- Row 1: Personal Weather + Personal Private Smart Home -->
+    <section class="grid-2">
+      <!-- Personal Weather Card -->
+      <div class="card">
+        <div class="card-head">
+          <h2>🌤️ 我的即時天氣與 PM2.5</h2>
+          <div class="inline-controls">
+            <button class="btn btn-outline btn-sm" id="btnMyRefreshWeather">重新整理</button>
+            <button class="btn btn-teal btn-sm" id="btnMyAskAI">🤖 AI 建議</button>
+          </div>
+        </div>
+        <div class="weather-hero">
+          <div class="weather-temp-box">
+            <div class="weather-city" id="mwCity">讀取中...</div>
+            <div class="weather-temp" id="mwTemp">--° ~ --°C</div>
+            <div class="weather-desc" id="mwDesc">資料讀取中...</div>
+          </div>
+          <div class="weather-metrics">
+            <div class="metric-tile">
+              <span class="metric-label">降雨機率</span>
+              <strong class="metric-val orange" id="mwPop">--%</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">PM2.5 (<span id="mwStation">-</span>)</span>
+              <strong class="metric-val" id="mwPm25">-- μg/m³</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">空氣品質 AQI</span>
+              <strong class="metric-val" id="mwAqi">--</strong>
+            </div>
+          </div>
+        </div>
+        <div class="ai-box">
+          <div class="ai-box-head">
+            <span>🤖 專屬出門與穿衣建議（結合您的個人行程）</span>
+            <span class="badge" id="mwAdviceSource">即時</span>
+          </div>
+          <p id="mwAdvice">載入最新氣象資料中...</p>
+        </div>
+        <div id="mwTimeline" class="timeline-grid"></div>
+        <div class="meta-footnote" id="mwMeta">資料來源：--</div>
+      </div>
+
+      <!-- Personal Smart Home Card -->
+      <div class="card">
+        <div class="card-head">
+          <h2>🏠 我的專屬模擬智慧客廳</h2>
+          <div class="inline-controls">
+            <button class="btn btn-green btn-sm" id="btnMyArrive">🏠 我到家了</button>
+            <button class="btn btn-dark btn-sm" id="btnMyLeave">🚪 離家全關</button>
+          </div>
+        </div>
+        <p class="muted" style="margin-bottom:10px;">
+          這裡的家電開關僅屬於您個人，與 LINE 語音／文字控制即時同步，不會影響其他使用者。
+        </p>
+        <div class="device-grid" id="myDeviceGrid">
+          <p class="muted">載入個人家電狀態中...</p>
+        </div>
+        <div style="margin-top:12px;">
+          <a class="btn btn-orange" href="/room?token={{ token | urlencode }}" target="_blank" style="text-decoration:none;display:inline-block;">
+            🖥️ 開啟全螢幕動畫客廳（個人專屬版）
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 2: Personal Preferences + Personal Calendar -->
+    <section class="grid-2">
+      <!-- Personal Preferences -->
+      <div class="card">
+        <div class="card-head">
+          <h2>⚙️ 我的專屬推播與測站設定</h2>
+        </div>
+        <form id="myPrefsForm" class="form-grid">
+          <label>
+            我的專屬縣市
+            <select id="myCity">
+              {% for c in cities %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            我的專屬空氣測站（留空自動對應）
+            <input type="text" id="myStation" placeholder="例：左營 / 鳳山 / 古亭" />
+          </label>
+          <label>
+            每日早安晨報時間
+            <input type="time" id="myMorningTime" value="06:00" />
+          </label>
+          <label style="justify-content:center;">
+            <span>關閉晨報</span>
+            <span style="margin-top:6px;">
+              <input type="checkbox" id="myMorningOff" /> 不接收每日早安晨報
+            </span>
+          </label>
+          <label class="full-span" style="flex-direction:row;align-items:center;gap:8px;">
+            <input type="checkbox" id="myAlertEnabled" checked />
+            <span>🚨 開啟即時異常警示（PM2.5 ≥ 54 或降雨 ≥ 70% 時主動提醒，每日最多 1 次）</span>
+          </label>
+          <div class="full-span">
+            <button type="submit" class="btn btn-teal">💾 儲存我的個人設定</button>
+          </div>
+        </form>
+
+        <hr class="divider" />
+        <div class="card-head" style="margin-bottom:8px;">
+          <h3>🤖 我的個人 AI 口語指令區</h3>
+        </div>
+        <div class="inline-form">
+          <input type="text" id="myAiInput" placeholder="例：每天晚上10點提醒我吃藥 / 明天天氣如何" />
+          <button class="btn btn-green" id="btnMyAiRun">送出</button>
+        </div>
+        <pre class="ai-reply-preview" id="myAiOutput" hidden></pre>
+      </div>
+
+      <!-- Personal Calendar -->
+      <div class="card">
+        <div class="card-head">
+          <h2>📅 我的個人行事曆（僅本人可見）</h2>
+        </div>
+        <form id="myEventForm" class="form-grid" style="margin-bottom:14px;">
+          <label class="full-span">
+            提醒事項名稱
+            <input type="text" id="myEvTitle" placeholder="例如：吃維他命 / 每週一開早會" required />
+          </label>
+          <label>
+            首次提醒時間
+            <input type="datetime-local" id="myEvTime" required />
+          </label>
+          <label>
+            重複週期
+            <select id="myEvRepeat">
+              <option value="">單次提醒</option>
+              <option value="daily">🔁 每天重複</option>
+              <option value="weekly">🔁 每週重複</option>
+            </select>
+          </label>
+          <div class="full-span">
+            <button type="submit" class="btn btn-green">➕ 新增我的個人提醒</button>
+          </div>
+        </form>
+        <div class="event-list" id="myEventList">
+          <p class="muted">載入個人行事曆中...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='device.js') }}"></script>
+  <script>
+    const TOKEN = {{ token | tojson }};
+    const DEVICE_ICONS = {
+      living_light: "💡",
+      air_conditioner: "❄️",
+      air_purifier: "🌬️",
+      dehumidifier: "💧",
+    };
+
+    function esc(t) { const d = document.createElement("div"); d.textContent = t ?? ""; return d.innerHTML; }
+    function toast(msg) { const b = document.getElementById("myToast"); b.hidden = false; b.textContent = msg; }
+    async function api(url, opts = {}) {
+      const sep = url.includes("?") ? "&" : "?";
+      const r = await fetch(`${url}${sep}token=${encodeURIComponent(TOKEN)}`, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+      return data;
+    }
+
+    async function loadMyPrefs() {
+      const res = await api("/api/my/prefs");
+      const s = res.subscriber || {};
+      document.getElementById("myCity").value = s.city || "高雄市";
+      document.getElementById("myStation").value = s.station || "";
+      const isOff = String(s.morning_time || "").toUpperCase() === "OFF";
+      document.getElementById("myMorningOff").checked = isOff;
+      document.getElementById("myMorningTime").disabled = isOff;
+      document.getElementById("myMorningTime").value = isOff ? "07:00" : (s.morning_time || "06:00");
+      document.getElementById("myAlertEnabled").checked = s.alert_enabled !== 0;
+    }
+
+    async function loadMyWeather({ refresh = false, withAi = false } = {}) {
+      const adviceEl = document.getElementById("mwAdvice");
+      if (withAi) adviceEl.textContent = "正在結合您的個人行程生成 AI 建議...";
+      const w = await api(`/api/weather?refresh=${refresh ? 1 : 0}&ai=${withAi ? 1 : 0}`);
+      document.getElementById("mwCity").textContent = `${w.city}（${w.day_label}）`;
+      document.getElementById("mwTemp").textContent = `${Math.round(w.min_temp)}° ~ ${Math.round(w.max_temp)}°C`;
+      document.getElementById("mwDesc").textContent = `${w.wx} ｜ ${w.rain_gear || ""}`;
+      document.getElementById("mwPop").textContent = `${Math.round(w.pop)}%`;
+      document.getElementById("mwStation").textContent = w.station || w.city;
+      document.getElementById("mwPm25").textContent =
+        w.pm25 !== null && w.pm25 !== undefined ? `${Math.round(w.pm25)} μg/m³` : "無資料";
+      const aqiEl = document.getElementById("mwAqi");
+      aqiEl.textContent =
+        w.aqi !== null && w.aqi !== undefined ? `${Math.round(w.aqi)} (${w.air_status})` : w.air_status;
+      aqiEl.style.color = w.air_color || "#135d7f";
+      adviceEl.textContent = w.ai_advice || w.rule_advice;
+      document.getElementById("mwAdviceSource").textContent = w.advice_source || "即時";
+      const tlEl = document.getElementById("mwTimeline");
+      tlEl.innerHTML = (w.timeline || []).map((s) => `
+        <div class="timeline-slot">
+          <span class="tl-label">${esc(s.label)}</span>
+          <strong class="tl-temp">${Math.round(s.min_temp)}~${Math.round(s.max_temp)}°C</strong>
+          <span class="tl-pop">☔ ${Math.round(s.pop)}% ｜ ${esc(s.wx.slice(0, 6))}</span>
+        </div>
+      `).join("");
+      document.getElementById("mwMeta").textContent =
+        `氣象：${w.weather_source} ｜ 空品：${w.air_source} ｜ 更新：${w.updated_at}`;
+    }
+
+    async function loadMyHome() {
+      const data = await api("/api/home/status");
+      const grid = document.getElementById("myDeviceGrid");
+      grid.innerHTML = (data.devices || []).map((d) => {
+        const icon = DEVICE_ICONS[d.device_id] || "🔌";
+        return `
+          <div class="device-card ${d.is_on ? "is-on" : ""}">
+            <div class="device-info">
+              <strong>${icon} ${esc(d.name)}</strong>
+              <small>模式：${esc(d.mode)}</small>
+            </div>
+            <button class="btn ${d.is_on ? "btn-green" : "btn-outline"}" onclick="toggleMyDev('${d.device_id}', ${!d.is_on})">
+              ${d.is_on ? "運作中 (關閉)" : "已關閉 (開啟)"}
+            </button>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function toggleMyDev(devId, isOn) {
+      await api("/api/home/control", {
+        method: "POST",
+        body: JSON.stringify({ device_id: devId, is_on: isOn }),
+      });
+      await loadMyHome();
+    }
+
+    async function loadMyEvents() {
+      const res = await api("/api/my/events");
+      const list = document.getElementById("myEventList");
+      const evs = res.events || [];
+      if (!evs.length) {
+        list.innerHTML = `<p class="muted">您目前沒有個人提醒，可於上方新增或在 LINE 說「明天三點提醒我...」。</p>`;
+        return;
+      }
+      list.innerHTML = evs.map((e) => {
+        const done = Boolean(e.is_notified);
+        const rep = e.repeat_rule === "daily" ? " 🔁每天" : (e.repeat_rule === "weekly" ? " 🔁每週" : "");
+        return `
+          <div class="event-item ${done ? "done" : ""}">
+            <div>
+              <strong>${esc(e.title)}${rep}</strong>
+              <span class="event-tag ${done ? "tag-done" : "tag-pending"}">${done ? "已推播" : "待推播"}</span>
+              <div class="muted">🕒 ${esc(e.remind_at)}</div>
+            </div>
+            <div class="inline-controls">
+              ${done ? "" : `<button class="btn btn-sm btn-outline" onclick="snoozeMy(${e.id})">💤 延後10分</button>`}
+              <button class="btn btn-danger" onclick="delMy(${e.id})">刪除</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function snoozeMy(id) {
+      const r = await api(`/api/my/events/${id}/snooze`, { method: "POST" });
+      toast(`💤 已延後 10 分鐘至 ${r.event.remind_at}`);
+      await loadMyEvents();
+    }
+    async function delMy(id) {
+      await api(`/api/my/events/${id}`, { method: "DELETE" });
+      toast("🗑️ 已刪除該筆個人提醒");
+      await loadMyEvents();
+    }
+
+    document.getElementById("myMorningOff").addEventListener("change", (e) => {
+      document.getElementById("myMorningTime").disabled = e.target.checked;
+    });
+
+    document.getElementById("myPrefsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const isOff = document.getElementById("myMorningOff").checked;
+      await api("/api/my/prefs", {
+        method: "POST",
+        body: JSON.stringify({
+          city: document.getElementById("myCity").value,
+          station: document.getElementById("myStation").value,
+          morning_time: isOff ? "OFF" : document.getElementById("myMorningTime").value,
+          alert_enabled: document.getElementById("myAlertEnabled").checked,
+        }),
+      });
+      toast("✅ 您的個人專屬設定已儲存！正在更新您的氣象與測站資料...");
+      await Promise.all([loadMyWeather({ refresh: true }), loadMyHome()]);
+    });
+
+    document.getElementById("myEventForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await api("/api/my/events", {
+        method: "POST",
+        body: JSON.stringify({
+          title: document.getElementById("myEvTitle").value.trim(),
+          remind_at: document.getElementById("myEvTime").value,
+          repeat_rule: document.getElementById("myEvRepeat").value,
+        }),
+      });
+      document.getElementById("myEvTitle").value = "";
+      toast("✅ 已新增個人行事曆提醒！");
+      await loadMyEvents();
+    });
+
+    document.getElementById("btnMyRefreshWeather").addEventListener("click", () => loadMyWeather({ refresh: true }));
+    document.getElementById("btnMyAskAI").addEventListener("click", () => loadMyWeather({ withAi: true }));
+
+    document.getElementById("btnMyArrive").addEventListener("click", async () => {
+      const r = await api("/api/home/control", { method: "POST", body: JSON.stringify({ mode: "home_arrive", notify_line: false }) });
+      toast(r.summary || "✅ 已啟動您的回家模式！");
+      await loadMyHome();
+    });
+    document.getElementById("btnMyLeave").addEventListener("click", async () => {
+      const r = await api("/api/home/control", { method: "POST", body: JSON.stringify({ mode: "home_leave", notify_line: false }) });
+      toast(r.summary || "🚪 已關閉您的全部家電！");
+      await loadMyHome();
+    });
+
+    document.getElementById("btnMyAiRun").addEventListener("click", async () => {
+      const inp = document.getElementById("myAiInput");
+      const text = inp.value.trim();
+      if (!text) return;
+      const out = document.getElementById("myAiOutput");
+      out.hidden = false;
+      out.textContent = "⏳ AI 處理中...";
+      try {
+        const res = await api("/api/ai/parse", { method: "POST", body: JSON.stringify({ text }) });
+        out.textContent = res.reply_text;
+        inp.value = "";
+        await Promise.all([loadMyEvents(), loadMyHome(), loadMyPrefs()]);
+      } catch (err) {
+        out.textContent = `⚠️ ${err.message}`;
+      }
+    });
+
+    const d = new Date(Date.now() + 10 * 60000);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    document.getElementById("myEvTime").value = d.toISOString().slice(0, 16);
+    loadMyPrefs().then(() => Promise.all([loadMyWeather(), loadMyHome(), loadMyEvents()]));
+  </script>
+</body>
+</html>

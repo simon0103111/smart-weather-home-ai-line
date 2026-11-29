@@ -1,0 +1,28 @@
+﻿================================================================
+  Wokwi ESP32 線上模擬智慧家居 — 3 分鐘快速上手教學
+================================================================
+
+1. 打開瀏覽器前往 https://wokwi.com/ （建議用 Google 帳號免費登入以便存檔）。
+2. 點選首頁的「ESP32」→ 建立一個新的 Arduino ESP32 專案。
+3. 將本資料夾的三個檔案內容分別複製貼到 Wokwi 對應分頁：
+   - sketch.ino    → 貼到 Wokwi 的 sketch.ino
+   - diagram.json  → 貼到 Wokwi 的 diagram.json（貼完右邊就會立刻出現 4 顆 LED + 伺服馬達 + OLED！）
+   - libraries.txt → 在 Wokwi 的 Library Manager 搜尋加入，或新建 libraries.txt 貼上：
+       * Adafruit SSD1306
+       * Adafruit GFX Library
+       * ESP32Servo
+       * ArduinoJson
+4. 在 sketch.ino 第 23 行，把 SERVER_URL 換成你的 cloudflared 公開網址：
+   範例：const char* SERVER_URL = "https://xxxx-xxxx.trycloudflare.com/api/home/status";
+   （如果還沒開 cloudflared，直接按綠色播放鍵也可以先看內建自檢展示動畫！）
+5. 按下 Wokwi 上方的綠色 ▶ 播放鈕開始模擬！
+   此時無論你在「網頁儀表板」點按鈕，或在「手機 LINE」打「我到家了 / 開冷氣 / 離家模式」，
+   最多 2 秒內 Wokwi 的 LED 就會亮起、伺服馬達葉片開始轉動、OLED 同步更新氣溫與 PM2.5！
+
+【零件顏色對照表（現場 Demo 講解超好認）】
+- 黃色 LED (GPIO 2)  ：客廳電燈
+- 藍色 LED (GPIO 4)  ：冷氣（開啟時伺服馬達會同步左右擺動！）
+- 綠色 LED (GPIO 16) ：空氣清淨機
+- 橘色 LED (GPIO 17) ：除濕機
+- OLED 螢幕 (I2C)    ：顯示高雄溫度、降雨機率、PM2.5、AQI 與四項開關狀態
+================================================================

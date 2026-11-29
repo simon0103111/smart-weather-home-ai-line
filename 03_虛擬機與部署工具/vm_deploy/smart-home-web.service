@@ -1,0 +1,16 @@
+[Unit]
+Description=Smart Weather & Home AI LINE Bot (Flask + APScheduler)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/smart-weather-home
+Environment="PATH=/opt/smart-weather-home/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=/opt/smart-weather-home/.venv/bin/gunicorn --workers 1 --threads 4 --bind 127.0.0.1:8000 app:app
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

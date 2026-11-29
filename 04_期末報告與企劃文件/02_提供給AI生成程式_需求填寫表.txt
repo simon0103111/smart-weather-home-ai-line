@@ -1,0 +1,29 @@
+﻿================================================================
+【需求填寫表】已定案並完成可攜式版本建置 (F:\SmartWeatherHome_Portable)
+================================================================
+
+【1. 團隊與基本設定】
+- 預設城市：高雄市（預設測站：左營，可於網頁切換）
+- 每日早安推播預設時間：06:00
+- 後端架構：[x] Python Flask + SQLite + APScheduler（對齊老師 Linux VM 範本）
+
+【2. 學校 AI API（高科大 IAI Hub）】
+- API Base URL：https://www.iai.nkust.edu.tw/aihub/v1
+- 主力模型：Furen-std (nemotron-3-super-120b，輸入 0.15/1M、輸出 0.3/1M)
+- 備援模型：Furen-omni (nemotron-omni-30b，輸入 0.1/1M、輸出 0.2/1M)
+
+【3. LINE Messaging API】
+- [x] LINE_CHANNEL_ACCESS_TOKEN / LINE_CHANNEL_SECRET / LINE_USER_ID 皆已填入 F 槽專案 `.env`
+- [x] 一般網頁＋Flex Message 卡片（免送審 MINI App）
+
+【4. 天氣與 PM2.5 開放資料源】
+- [x] 中央氣象署 F-C0032-001 (CWA_API_KEY) + 環境部 AQX_P_432 (MOENV_API_KEY) + Open-Meteo 自動備援
+
+【5. Wokwi 線上模擬智慧家居】
+- [x] HTTP 輪詢模式（每 2 秒向 `/api/home/status` 同步）
+- [x] 零件：黃色 LED(客廳燈) + 藍色 LED(冷氣) + 綠色 LED(清淨機) + 橘色 LED(除濕機) + Servo(出風葉片) + OLED SSD1306
+- [x] 網頁內建同步視覺化 ESP32 預覽板
+
+【6. 隨身硬碟攜帶位置】
+- 完整攜帶版已建立於：F:\SmartWeatherHome_Portable
+================================================================

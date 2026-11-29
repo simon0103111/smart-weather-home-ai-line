@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智慧生活與模擬家居｜即時操作中心</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>智慧生活與模擬家居 × AI &amp; LINE 管家</h1>
+        <p class="subtitle">氣象署 CWA ＋ 環境部 PM2.5 ＋ 高科大 IAI ({{ ai_model }}) ＋ 智慧客廳即時模擬</p>
+      </div>
+      <div class="status-pills" id="statusPills">
+        <span class="pill pill-loading">系統載入中...</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Top Quick Navigation Bar (Public User View - Zero private info exposed) -->
+    <section class="tunnel-banner" id="publicQuickBar">
+      <div class="tunnel-left">
+        <strong>✨ 智慧居家互動操作頁</strong>
+        <span class="muted" style="margin-left:8px;">想調整個人專屬早安晨報時間，請直接在 LINE 傳「每天早上7點推播」或「我的設定」</span>
+      </div>
+      <div class="tunnel-actions">
+        <a class="btn btn-sm btn-orange" href="/room" target="_blank">🏠 開啟全螢幕智慧客廳實景</a>
+        {% if is_admin %}
+        <a class="btn btn-sm btn-dark" href="/admin">👑 管理員總控台</a>
+        {% else %}
+        <a class="btn btn-sm btn-outline" href="/admin/login">🔐 管理員登入</a>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- Row 1: Weather Dashboard + Virtual Smart Home & Built-in ESP32 Preview -->
+    <section class="grid-2">
+      <!-- Weather Card -->
+      <div class="card">
+        <div class="card-head">
+          <h2>🌤️ 即時氣象與 PM2.5 看板</h2>
+          <div class="inline-controls">
+            <select id="citySelect" aria-label="選擇縣市">
+              {% for c in cities %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-outline" id="btnRefreshWeather">重新抓取</button>
+            <button class="btn btn-teal" id="btnAskAIAdvice">AI 建議</button>
+          </div>
+        </div>
+        {% if is_admin %}
+        <div class="inline-controls" style="margin-top:-6px;margin-bottom:10px;">
+          <select id="quickPushMode" aria-label="選擇傳送對象">
+            <option value="single">👤 只傳給我本人</option>
+            <option value="broadcast">📢 全部好友一起傳</option>
+          </select>
+          <button class="btn btn-green" id="btnPushWeatherLine">📲 立即傳送天氣 + PM2.5 到手機 LINE</button>
+        </div>
+        <div class="toast-area" id="weatherPushToast" hidden style="margin-top:0;margin-bottom:12px;"></div>
+        {% endif %}
+
+        <div class="weather-hero">
+          <div class="weather-temp-box">
+            <div class="weather-city" id="wCity">高雄市</div>
+            <div class="weather-temp" id="wTemp">--° ~ --°C</div>
+            <div class="weather-desc" id="wDesc">資料讀取中...</div>
+          </div>
+          <div class="weather-metrics">
+            <div class="metric-tile">
+              <span class="metric-label">降雨機率</span>
+              <strong class="metric-val orange" id="wPop">--%</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">PM2.5 (<span id="wStation">-</span>)</span>
+              <strong class="metric-val" id="wPm25">-- μg/m³</strong>
+            </div>
+            <div class="metric-tile">
+              <span class="metric-label">空氣品質 AQI</span>
+              <strong class="metric-val" id="wAqi">--</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="ai-box">
+          <div class="ai-box-head">
+            <span>🤖 出門與穿衣建議（即時資料接地 Grounding）</span>
+            <span class="badge" id="wAdviceSource">待更新</span>
+          </div>
+          <p id="wAdvice">正在讀取氣象署與環境部最新資料...</p>
+        </div>
+        <div id="wTimeline" class="timeline-grid"></div>
+        <div class="meta-footnote" id="wMeta">資料來源：--</div>
+      </div>
+
+      <!-- Smart Home + Live ESP32 Visual Simulator Card -->
+      <div class="card">
+        <div class="card-head">
+          <h2>🏠 模擬智慧家居面板（與實景客廳 / Wokwi 同步）</h2>
+          <div class="inline-controls">
+            <a class="btn btn-orange" href="/room" target="_blank" style="text-decoration:none;">🖥️ 全螢幕智慧客廳</a>
+            <button class="btn btn-green" id="btnHomeArrive">🏠 我到家了</button>
+            <button class="btn btn-dark" id="btnHomeLeave">🚪 離家全關</button>
+          </div>
+        </div>
+
+        <div class="device-grid" id="deviceGrid"></div>
+
+        <!-- Built-in ESP32 Visual Preview -->
+        <div class="esp32-board">
+          <div class="esp32-title">
+            <span>⚡ 內建虛擬 ESP32 同步預覽（與 Wokwi 電路相同邏輯）</span>
+            <a href="/api/home/status" target="_blank" class="json-link">查看 /api/home/status JSON ↗</a>
+          </div>
+          <div class="esp32-visual">
+            <div class="led-group">
+              <div class="led-item">
+                <span class="led-bulb led-yellow" id="ledLight"></span>
+                <span>GPIO2 客廳燈</span>
+              </div>
+              <div class="led-item">
+                <span class="led-bulb led-blue" id="ledAc"></span>
+                <span>GPIO4 冷氣</span>
+              </div>
+              <div class="led-item">
+                <span class="led-bulb led-green" id="ledPurifier"></span>
+                <span>GPIO16 清淨機</span>
+              </div>
+              <div class="led-item">
+                <span class="led-bulb led-orange" id="ledDehum"></span>
+                <span>GPIO17 除濕機</span>
+              </div>
+            </div>
+
+            <div class="servo-box">
+              <div class="servo-fan" id="servoFan">🌀</div>
+              <span id="servoStatus">風扇待機</span>
+            </div>
+
+            <div class="oled-screen" id="oledScreen">
+              <div>SMART HOME ESP32</div>
+              <div>TEMP: --C  POP: --%</div>
+              <div>PM2.5: --  AQI: --</div>
+              <div>L:OFF AC:OFF P:OFF D:OFF</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Row 2: AI Quick Test + Public Shared Calendar -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>🤖 AI 口語指令互動體驗區</h2>
+        </div>
+        <p class="muted" style="margin-bottom:10px;">
+          試試看輸入：「明天台北會下雨嗎」、「30分鐘後提醒我開會，10分鐘前提醒」、「我到家了」
+        </p>
+        <div class="inline-form">
+          <input type="text" id="aiTestInput" placeholder="輸入自然語言測試指令..." />
+          <button class="btn btn-green" id="btnRunAiTest">送出測試</button>
+        </div>
+        <pre class="ai-reply-preview" id="aiTestOutput" hidden></pre>
+        <div class="toast-area" id="demoResultBox" hidden></div>
+      </div>
+
+      {% if is_admin %}
+      <div class="card">
+        <div class="card-head">
+          <h2>📅 公共行事曆提醒（僅管理員可見）</h2>
+          <button class="btn btn-orange" id="btnQuick1Min">⚡ +1 分鐘後測試提醒</button>
+        </div>
+
+        <form id="eventForm" class="inline-form" style="margin-bottom: 14px;">
+          <input type="text" id="eventTitle" placeholder="輸入提醒事項，例如：網設實習期末報告" required />
+          <input type="datetime-local" id="eventTime" required />
+          <button type="submit" class="btn btn-teal">新增提醒</button>
+        </form>
+
+        <div class="event-list" id="eventList">
+          <p class="muted">載入行程中...</p>
+        </div>
+      </div>
+      {% else %}
+      <div class="card">
+        <div class="card-head">
+          <h2>🔒 個人專屬頁面入口</h2>
+        </div>
+        <p class="muted" style="line-height:1.75;margin-bottom:12px;">
+          為了保護每位使用者的隱私，<strong>所有行事曆提醒、個人晨報時間、專屬測站與私人智慧客廳皆完全獨立隔離</strong>，每個人只看得到自己的專屬頁面。
+        </p>
+        <div class="ai-box" style="margin-bottom:12px;">
+          <div class="ai-box-head">
+            <span>📱 如何開啟您的專屬個人網頁？</span>
+          </div>
+          <p style="line-height:1.8;">
+            1. 打開手機 LINE，進入【智慧生活與模擬家居管家】聊天室<br />
+            2. 直接輸入 <strong>「我的設定」</strong> 或 <strong>「行程」</strong><br />
+            3. 點擊機器人回覆的 <strong>「🌐 我的專屬管理頁」</strong> 連結，即可進入只屬於您一人的個人操作中心！
+          </p>
+        </div>
+        <div class="inline-controls">
+          <a class="btn btn-outline" href="/admin/login">🔐 若您是系統管理員，點此登入總控台</a>
+        </div>
+      </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='device.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

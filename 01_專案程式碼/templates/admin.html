@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>👑 管理員專屬總控台｜全體好友設定與確認</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <style>
+    .admin-topbar {
+      background: linear-gradient(135deg, #0f172a 0%, #135d7f 100%);
+    }
+    .sub-card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+      gap: 14px;
+    }
+    .sub-card {
+      border: 1.5px solid #cbd5e1;
+      border-radius: 14px;
+      padding: 15px 16px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .sub-card.inactive {
+      opacity: 0.65;
+      background: #f1f5f9;
+    }
+    .sub-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .sub-uid {
+      font-family: Consolas, monospace;
+      font-size: 0.75rem;
+      color: #64748b;
+      word-break: break-all;
+    }
+    .sub-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .sub-fields label {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: #334155;
+    }
+    .sub-actions {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+      margin-top: 2px;
+    }
+    .pill-admin {
+      background: #facc15;
+      color: #1e293b;
+      font-weight: 800;
+    }
+    @media (max-width: 768px) {
+      .sub-card {
+        padding: 13px 12px;
+      }
+      .sub-fields {
+        grid-template-columns: 1fr;
+        gap: 9px;
+      }
+      .sub-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .sub-actions .btn {
+        width: 100%;
+        min-height: 42px;
+        font-size: 0.82rem;
+        padding: 8px 6px;
+      }
+      #quotaCard .quota-summary {
+        font-size: 1.1rem !important;
+        line-height: 1.5;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar admin-topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>👑 管理員專屬總控台（僅你可見）</h1>
+        <p class="subtitle">檢視與修改每位好友的專屬推播時間／城市、發送確認通知、管理全體行事曆與系統廣播</p>
+      </div>
+      <div class="status-pills">
+        <span class="pill pill-admin">{{ "本機直連免密模式" if is_local else "已通過管理員密碼驗證" }}</span>
+        <span class="pill" id="deviceModeBadge">📱 自動偵測中</span>
+        <a class="btn btn-sm btn-orange" href="/room" target="_blank">🏠 實景客廳</a>
+        <a class="btn btn-sm btn-outline" href="/" style="background:#fff;">👤 切換回一般操作頁</a>
+        {% if not is_local %}
+        <a class="btn btn-sm btn-dark" href="/admin/logout">登出</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Admin Toast + Quick Tunnel/Webhook Status -->
+    <section class="tunnel-banner" id="adminTunnelBanner">
+      <div class="tunnel-left">
+        <strong>🌐 目前公開網址（給其他人操作用）：</strong>
+        <span id="adminPublicUrl">讀取中...</span>
+        <div id="adminWebhookStatus" style="font-size:0.82rem;margin-top:3px;"></div>
+      </div>
+      <div class="tunnel-actions">
+        <a class="btn btn-sm btn-dark" id="adminLineConsoleBtn" href="https://developers.line.biz/console/" target="_blank" hidden>🔧 開啟 Use webhook ↗</a>
+        <button class="btn btn-sm btn-teal" id="btnAdminCheckWebhook">🔄 檢查 Webhook</button>
+        <button class="btn btn-sm btn-green" id="btnAdminRichMenu">🎨 套用六宮格選單</button>
+        <button class="btn btn-sm btn-outline" id="btnAdminReload">↻ 重新整理全部資料</button>
+      </div>
+    </section>
+
+    <div class="toast-area" id="adminToast" hidden style="margin-top:0;"></div>
+
+    <!-- Section 0: LINE Monthly 200-Push Quota Meter -->
+    <section class="card" id="quotaCard" style="margin-bottom:16px;">
+      <div class="card-head" style="margin-bottom:10px;">
+        <div>
+          <h2>📊 本月 LINE 免費推播額度計量（官方即時同步）</h2>
+          <span class="muted" id="quotaHint">向 LINE 官方免費查詢剩餘額度（不消耗 200 則額度；每 60 秒或每次推播變動後自動更新）</span>
+        </div>
+        <button class="btn btn-sm btn-teal" id="btnRefreshQuota">🔄 立即同步額度</button>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:8px;">
+        <div class="quota-summary" style="font-size:1.35rem;font-weight:800;color:#0f172a;">
+          已使用 <span id="quotaUsed" style="color:#135d7f;">--</span> / <span id="quotaLimit">200</span> 則
+          <span style="display:inline-block;font-size:0.98rem;font-weight:700;color:#059669;margin-left:6px;">
+            （還剩下 <span id="quotaRemaining">--</span> 則可用）
+          </span>
+        </div>
+        <div class="muted" id="quotaUpdated">同步時間：--</div>
+      </div>
+      <div style="width:100%;height:14px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+        <div id="quotaBar" style="height:100%;width:0%;background:#10b981;border-radius:999px;transition:width 0.4s ease, background 0.3s ease;"></div>
+      </div>
+      <div class="muted" style="margin-top:8px;font-size:0.82rem;">
+        💡 提醒：LINE 聊天室點圖文選單、問天氣、語音、定位、建立／延後／刪除行程都是 <strong>Reply 回覆（完全免費，不扣額度）</strong>；只有早安推播、行事曆時間到提醒、異常警示與手動群發會扣這 200 則額度。
+      </div>
+    </section>
+
+    <!-- Section 1: ALL FRIENDS PERSONAL SETTINGS & CONFIRMATION -->
+    <section class="card">
+      <div class="card-head">
+        <h2>👥 所有好友專屬設定管理（共 <span id="subTotalCount">0</span> 人）</h2>
+        <span class="muted">可幫任何人修改備註名稱、專屬縣市、早安推播時間，並一鍵發送 LINE 確認通知給他！</span>
+      </div>
+      <div class="sub-card-grid" id="adminSubGrid">
+        <p class="muted">載入所有好友資料中...</p>
+      </div>
+    </section>
+
+    <!-- Section 2: Quick Admin Push + Global System Thresholds -->
+    <section class="grid-2">
+      <div class="card">
+        <div class="card-head">
+          <h2>📢 管理員專屬即時推播與廣播</h2>
+        </div>
+        <div class="inline-controls" style="margin-bottom:12px;">
+          <select id="adminPushCity">
+            {% for c in cities %}
+            <option value="{{ c }}">{{ c }}</option>
+            {% endfor %}
+          </select>
+          <select id="adminPushMode">
+            <option value="single">👤 只傳給我本人</option>
+            <option value="broadcast">📢 全部啟用好友一起傳</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-green" id="btnAdminPushWeather">📲 立即傳送天氣 + PM2.5</button>
+          <button class="btn btn-orange" id="btnAdminPushMorning">🚀 立即測試發送晨報</button>
+        </div>
+        <hr class="divider" />
+        <div class="card-head" style="margin-bottom:10px;">
+          <h3>⚙️ 系統全域預設與家電自動門檻</h3>
+        </div>
+        <form id="adminSettingsForm" class="form-grid">
+          <label>
+            新好友預設城市
+            <select id="admDefCity">
+              {% for c in cities %}
+              <option value="{{ c }}">{{ c }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            預設環境部測站
+            <input type="text" id="admDefStation" placeholder="如 左營" />
+          </label>
+          <label>
+            新好友預設晨報時間
+            <input type="time" id="admDefTime" value="06:00" />
+          </label>
+          <label>
+            開冷氣氣溫門檻 (°C)
+            <input type="number" id="admTempTh" value="28" />
+          </label>
+          <label>
+            開清淨機 PM2.5 門檻
+            <input type="number" id="admPm25Th" value="35" />
+          </label>
+          <label>
+            開除濕機降雨門檻 (%)
+            <input type="number" id="admPopTh" value="60" />
+          </label>
+          <div class="full-span">
+            <button type="submit" class="btn btn-teal">💾 儲存全域設定</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Section 3: ALL USERS CALENDAR EVENTS -->
+      <div class="card">
+        <div class="card-head">
+          <h2>📅 全體好友行事曆總覽（清楚顯示建立者）</h2>
+        </div>
+        <div class="event-list" id="adminEventList" style="max-height:460px;">
+          <p class="muted">載入中...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: SYSTEM PUSH LOGS -->
+    <section class="card">
+      <div class="card-head">
+        <h2>📋 系統推播與互動稽核紀錄（最近 40 筆）</h2>
+      </div>
+      <div class="table-wrap">
+        <table class="log-table">
+          <thead>
+            <tr>
+              <th>時間</th>
+              <th>通道</th>
+              <th>對象</th>
+              <th>狀態</th>
+              <th>內容摘要</th>
+              <th>備註</th>
+            </tr>
+          </thead>
+          <tbody id="adminLogBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="{{ url_for('static', filename='device.js') }}"></script>
+  <script>
+    const CITIES = {{ cities | tojson }};
+
+    function esc(t) {
+      const d = document.createElement("div");
+      d.textContent = t ?? "";
+      return d.innerHTML;
+    }
+
+    function notify(msg) {
+      const box = document.getElementById("adminToast");
+      box.hidden = false;
+      box.textContent = msg;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    async function api(url, opts = {}) {
+      const resp = await fetch(url, {
+        headers: { "Content-Type": "application/json" },
+        ...opts,
+      });
+      if (resp.status === 401) {
+        location.href = "/admin/login";
+        throw new Error("未登入");
+      }
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      return data;
+    }
+
+    function renderQuota(q) {
+      if (!q || !q.ok) {
+        document.getElementById("quotaUpdated").textContent = `⚠️ 暫無法同步：${(q && q.detail) || "未知錯誤"}`;
+        return;
+      }
+      const limit = Number(q.limit || 200);
+      const used = Number(q.used || 0);
+      const rem = Math.max(0, limit - used);
+      const pct = limit > 0 ? Math.min(100, Math.round((used / limit) * 1000) / 10) : 0;
+      document.getElementById("quotaUsed").textContent = used;
+      document.getElementById("quotaLimit").textContent = limit;
+      document.getElementById("quotaRemaining").textContent = rem;
+      document.getElementById("quotaUpdated").textContent = `官方同步：${q.updated_at || "--"}（已用 ${pct}%）`;
+      const bar = document.getElementById("quotaBar");
+      bar.style.width = `${pct}%`;
+      bar.style.background = pct >= 85 ? "#dc2626" : (pct >= 60 ? "#f59e0b" : "#10b981");
+    }
+
+    async function refreshQuota(force = true) {
+      try {
+        const q = await api(`/api/admin/quota?refresh=${force ? 1 : 0}`);
+        renderQuota(q);
+      } catch (e) {
+        // ignore periodic background errors
+      }
+    }
+
+    async function deleteUser(uid, name) {
+      if (!confirm(`確定要從名單移除「${name}」及其個人行程嗎？`)) return;
+      await api(`/api/admin/subscribers/${encodeURIComponent(uid)}`, { method: "DELETE" });
+      notify(`🗑️ 已移除「${name}」`);
+      await loadAdminAll();
+    }
+
+    async function loadAdminAll() {
+      const [h, ov] = await Promise.all([api("/health"), api("/api/admin/overview")]);
+      if (ov.quota) renderQuota(ov.quota);
+
+      // Top banner
+      const pub = h.public_web_url || "";
+      document.getElementById("adminPublicUrl").textContent = pub || "尚未啟動內網穿透";
+      const whLine = document.getElementById("adminWebhookStatus");
+      const consoleBtn = document.getElementById("adminLineConsoleBtn");
+      if (h.webhook_synced && h.webhook_active) {
+        document.getElementById("adminTunnelBanner").classList.remove("offline");
+        consoleBtn.hidden = true;
+        whLine.textContent = "✅ LINE Webhook 已同步並啟用中";
+      } else {
+        document.getElementById("adminTunnelBanner").classList.add("offline");
+        consoleBtn.hidden = false;
+        whLine.textContent = h.webhook_detail || "⚠️ 請確認 LINE Webhook 狀態";
+      }
+
+      // Global settings
+      const s = ov.settings || {};
+      document.getElementById("adminPushCity").value = s.city || "高雄市";
+      document.getElementById("adminPushMode").value = s.push_mode || "single";
+      document.getElementById("admDefCity").value = s.city || "高雄市";
+      document.getElementById("admDefStation").value = s.station || "";
+      document.getElementById("admDefTime").value = s.morning_time || "06:00";
+      document.getElementById("admTempTh").value = s.temp_threshold || "28";
+      document.getElementById("admPm25Th").value = s.pm25_threshold || "35";
+      document.getElementById("admPopTh").value = s.pop_threshold || "60";
+
+      // Subscribers cards
+      const subs = ov.subscribers || [];
+      document.getElementById("subTotalCount").textContent = subs.length;
+      const grid = document.getElementById("adminSubGrid");
+      if (!subs.length) {
+        grid.innerHTML = `<p class="muted">目前尚未收錄任何好友（請好友在 LINE 加好友或點一下圖文選單即出現）</p>`;
+      } else {
+        grid.innerHTML = subs.map((u) => {
+          const uid = u.user_id;
+          const isOff = String(u.morning_time || "").toUpperCase() === "OFF";
+          const tVal = isOff ? "07:00" : (u.morning_time || "06:00");
+          const cityOpts = CITIES.map((c) => `<option value="${esc(c)}" ${c === (u.city || "高雄市") ? "selected" : ""}>${esc(c)}</option>`).join("");
+          return `
+            <div class="sub-card ${u.active ? "" : "inactive"}">
+              <div class="sub-head">
+                <strong>👤 ${esc(u.display_name || "未命名好友")}</strong>
+                <label style="font-size:0.82rem;font-weight:700;">
+                  <input type="checkbox" id="act_${esc(uid)}" ${u.active ? "checked" : ""} /> 啟用推播
+                </label>
+              </div>
+              <div class="sub-uid">ID: ${esc(uid)} ｜ 最後互動：${esc(u.last_seen_at || "-")}</div>
+              <div class="sub-fields">
+                <label>
+                  備註 / 顯示名稱
+                  <input type="text" id="name_${esc(uid)}" value="${esc(u.display_name || "")}" />
+                </label>
+                <label>
+                  專屬縣市
+                  <select id="city_${esc(uid)}">${cityOpts}</select>
+                </label>
+                <label>
+                  專屬空氣測站
+                  <input type="text" id="sta_${esc(uid)}" value="${esc(u.station || "")}" placeholder="留空自動" />
+                </label>
+                <label>
+                  專屬早安晨報時間
+                  <input type="time" id="time_${esc(uid)}" value="${esc(tVal)}" ${isOff ? "disabled" : ""} />
+                </label>
+                <label style="justify-content:center;">
+                  <span>開關選項</span>
+                  <span style="margin-top:4px;font-weight:500;">
+                    <input type="checkbox" id="off_${esc(uid)}" ${isOff ? "checked" : ""}
+                      onchange="document.getElementById('time_${esc(uid)}').disabled = this.checked;" /> 關晨報
+                    <input type="checkbox" id="alr_${esc(uid)}" ${u.alert_enabled !== 0 ? "checked" : ""} style="margin-left:8px;" /> 異常警報
+                  </span>
+                </label>
+              </div>
+              <div class="sub-actions">
+                <button class="btn btn-sm btn-teal" onclick="saveUser('${esc(uid)}', false)">💾 僅儲存</button>
+                <button class="btn btn-sm btn-green" onclick="saveUser('${esc(uid)}', true)">✅ 儲存並發 LINE 確認給他</button>
+                <button class="btn btn-sm btn-orange" onclick="testPushUser('${esc(uid)}')">📨 單獨測推天氣</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteUser('${esc(uid)}', '${esc(u.display_name || uid)}')">🗑️ 移除</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // All events
+      const evs = ov.events || [];
+      const evList = document.getElementById("adminEventList");
+      if (!evs.length) {
+        evList.innerHTML = `<p class="muted">目前無任何行事曆提醒</p>`;
+      } else {
+        evList.innerHTML = evs.map((e) => {
+          const done = Boolean(e.is_notified);
+          const dtLocal = (e.remind_at || "").replace(" ", "T");
+          return `
+            <div class="event-item ${done ? "done" : ""}" style="flex-direction:column;align-items:stretch;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div>
+                  <strong>${esc(e.title)}</strong>
+                  <span class="badge" style="margin-left:6px;">👤 ${esc(e.owner_name)}</span>
+                  <span class="event-tag ${done ? "tag-done" : "tag-pending"}">${done ? "已推播" : "待推播"}</span>
+                </div>
+                <button class="btn btn-danger" onclick="adminDelEvent(${e.id})">刪除</button>
+              </div>
+              <div class="inline-controls" style="margin-top:6px;">
+                <input type="datetime-local" id="ev_t_${e.id}" value="${esc(dtLocal)}" style="padding:5px 8px;font-size:0.82rem;" />
+                <button class="btn btn-sm btn-outline" onclick="adminUpdateEvent(${e.id})">修改時間</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      // Logs
+      const logs = ov.logs || [];
+      document.getElementById("adminLogBody").innerHTML = logs.length
+        ? logs.map((l) => `
+            <tr>
+              <td>${esc(l.created_at)}</td>
+              <td>${esc(l.channel)}</td>
+              <td class="muted">${esc(l.target_id || "-")}</td>
+              <td class="status-${esc(l.status)}">${esc(l.status)}</td>
+              <td>${esc(l.message)}</td>
+              <td class="muted">${esc(l.detail)}</td>
+            </tr>
+          `).join("")
+        : `<tr><td colspan="6" class="muted">尚無紀錄</td></tr>`;
+    }
+
+    async function saveUser(uid, sendConfirm) {
+      const payload = {
+        display_name: document.getElementById(`name_${uid}`).value.trim(),
+        city: document.getElementById(`city_${uid}`).value,
+        station: document.getElementById(`sta_${uid}`).value.trim(),
+        morning_time: document.getElementById(`off_${uid}`).checked ? "OFF" : document.getElementById(`time_${uid}`).value,
+        alert_enabled: document.getElementById(`alr_${uid}`).checked,
+        active: document.getElementById(`act_${uid}`).checked,
+        send_confirm: sendConfirm,
+      };
+      const res = await api(`/api/admin/subscribers/${encodeURIComponent(uid)}`, {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      const extra = res.confirm ? `\nLINE 確認訊息：${res.confirm.ok ? "✅ 已送達給該好友！" : "⚠️ " + res.confirm.detail}` : "";
+      notify(`✅ 已更新【${res.subscriber.display_name || uid}】的個人設定（${res.subscriber.city} / ${res.subscriber.morning_time}）！${extra}`);
+      await loadAdminAll();
+    }
+
+    async function testPushUser(uid) {
+      notify("⏳ 正在單獨推播天氣卡片給該好友...");
+      const res = await api(`/api/admin/subscribers/${encodeURIComponent(uid)}/test-push`, { method: "POST" });
+      notify(res.ok ? `✅ 已單獨傳送「${res.city}」天氣卡片給該好友！` : `⚠️ 傳送失敗：${res.detail}`);
+      await loadAdminAll();
+    }
+
+    async function adminUpdateEvent(id) {
+      const val = document.getElementById(`ev_t_${id}`).value;
+      await api(`/api/admin/events/${id}`, { method: "POST", body: JSON.stringify({ remind_at: val }) });
+      notify("✅ 已修改該筆行事曆提醒時間！");
+      await loadAdminAll();
+    }
+
+    async function adminDelEvent(id) {
+      await api(`/api/admin/events/${id}`, { method: "DELETE" });
+      notify("🗑️ 已刪除該筆行事曆提醒。");
+      await loadAdminAll();
+    }
+
+    document.getElementById("btnAdminReload").addEventListener("click", async () => {
+      await loadAdminAll();
+      await refreshQuota(true);
+    });
+    document.getElementById("btnRefreshQuota").addEventListener("click", async () => {
+      document.getElementById("quotaUpdated").textContent = "⏳ 向 LINE 官方同步中...";
+      await refreshQuota(true);
+    });
+    document.getElementById("btnAdminCheckWebhook").addEventListener("click", async () => {
+      const r = await api("/api/line/check-webhook", { method: "POST" });
+      notify(r.active ? `✅ ${r.detail}` : `⚠️ ${r.detail}`);
+      await loadAdminAll();
+    });
+    document.getElementById("btnAdminRichMenu").addEventListener("click", async () => {
+      const r = await api("/api/line/setup-richmenu", { method: "POST" });
+      notify(`✅ ${r.detail}`);
+      await loadAdminAll();
+    });
+    document.getElementById("btnAdminPushWeather").addEventListener("click", async () => {
+      const city = document.getElementById("adminPushCity").value;
+      const pushMode = document.getElementById("adminPushMode").value;
+      notify("⏳ 傳送中...");
+      const r = await api("/api/weather/push-line", {
+        method: "POST",
+        body: JSON.stringify({ city, push_mode: pushMode }),
+      });
+      notify(r.ok ? `✅ 傳送成功（${r.detail}）` : `⚠️ ${r.detail}`);
+      await loadAdminAll();
+    });
+    document.getElementById("btnAdminPushMorning").addEventListener("click", async () => {
+      notify("⏳ 正在測試發送晨報...");
+      const r = await api("/api/demo/morning-push", { method: "POST" });
+      notify(r.ok ? `✅ 晨報推播成功（${r.detail}）` : `⚠️ ${r.detail}`);
+      await loadAdminAll();
+    });
+    document.getElementById("adminSettingsForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await api("/api/settings", {
+        method: "POST",
+        body: JSON.stringify({
+          city: document.getElementById("admDefCity").value,
+          station: document.getElementById("admDefStation").value,
+          morning_time: document.getElementById("admDefTime").value,
+          temp_threshold: document.getElementById("admTempTh").value,
+          pm25_threshold: document.getElementById("admPm25Th").value,
+          pop_threshold: document.getElementById("admPopTh").value,
+          push_mode: document.getElementById("adminPushMode").value,
+        }),
+      });
+      notify("✅ 系統全域設定已儲存！");
+      await loadAdminAll();
+    });
+
+    loadAdminAll();
+    // Auto-refresh LINE official 200-message quota every 60 seconds (free read-only API)
+    setInterval(() => refreshQuota(true), 60000);
+  </script>
+</body>
+</html>

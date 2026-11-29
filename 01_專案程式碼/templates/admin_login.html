@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>👑 管理員專屬登入｜智慧生活總控台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <style>
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(135deg, #0d445e 0%, #135d7f 55%, #067a36 100%);
+    }
+    .login-card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border-radius: 18px;
+      padding: 30px 28px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+    }
+    .login-card h1 {
+      font-size: 1.35rem;
+      color: #135d7f;
+      margin-bottom: 8px;
+    }
+    .login-card p {
+      font-size: 0.88rem;
+      color: #5c6670;
+      margin-bottom: 20px;
+    }
+    .login-card input[type="password"] {
+      width: 100%;
+      padding: 11px 14px;
+      border: 1.5px solid #cbd5e1;
+      border-radius: 10px;
+      font-size: 1rem;
+      margin-bottom: 14px;
+    }
+    .login-err {
+      background: #fee2e2;
+      color: #b91c1c;
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      margin-bottom: 14px;
+    }
+    .login-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="login-card">
+    <h1>👑 管理員總控台登入</h1>
+    <p>此頁面僅限系統管理員（本人）檢視與修改所有好友設定、個人行事曆與群發推播。一般使用者請返回公開操作頁。</p>
+    {% if error %}
+    <div class="login-err">{{ error }}</div>
+    {% endif %}
+    <form method="post">
+      <input type="password" name="password" placeholder="請輸入管理員密碼" required autofocus />
+      <div class="login-actions">
+        <a href="/" class="btn btn-outline" style="text-decoration:none;">← 返回操作頁面</a>
+        <button type="submit" class="btn btn-teal">登入管理後台</button>
+      </div>
+    </form>
+  </div>
+</body>
+</html>
