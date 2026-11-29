@@ -98,6 +98,8 @@
         <p class="subtitle">檢視與修改每位好友的專屬推播時間／城市、發送確認通知、管理全體行事曆與系統廣播</p>
       </div>
       <div class="status-pills">
+        <span class="pill pill-ok" id="adminConnPill">🟢 連線正常</span>
+        <span class="pill" data-live-clock>🕒 --</span>
         <span class="pill pill-admin">{{ "本機直連免密模式" if is_local else "已通過管理員密碼驗證" }}</span>
         <span class="pill" id="deviceModeBadge">📱 自動偵測中</span>
         <a class="btn btn-sm btn-orange" href="/room" target="_blank">🏠 實景客廳</a>
@@ -324,7 +326,23 @@
     }
 
     async function loadAdminAll() {
-      const [h, ov] = await Promise.all([api("/health"), api("/api/admin/overview")]);
+      const connPill = document.getElementById("adminConnPill");
+      let h, ov;
+      try {
+        [h, ov] = await Promise.all([api("/health"), api("/api/admin/overview")]);
+        if (connPill) {
+          connPill.className = "pill pill-ok";
+          connPill.textContent = "🟢 連線正常";
+        }
+      } catch (err) {
+        if (connPill) {
+          connPill.className = "pill pill-warn";
+          connPill.textContent = "🔴 連線異常";
+        }
+        throw err;
+      } finally {
+        if (typeof window.updateAllLiveClocks === "function") window.updateAllLiveClocks();
+      }
       if (ov.quota) renderQuota(ov.quota);
 
       // Top banner

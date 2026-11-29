@@ -14,6 +14,8 @@
         <p class="subtitle">個人獨立頁面：僅顯示並管理您自己的天氣測站、專屬智慧客廳、晨報時間與個人行事曆</p>
       </div>
       <div class="status-pills">
+        <span class="pill pill-ok" id="myConnPill">🟢 連線正常</span>
+        <span class="pill" data-live-clock>🕒 --</span>
         <span class="pill pill-ok">🔒 個人隱私隔離中</span>
         <span class="pill" id="deviceModeBadge">📱 自動偵測中</span>
         <a class="btn btn-sm btn-orange" href="/room?token={{ token | urlencode }}" target="_blank">🏠 開啟全螢幕專屬客廳</a>
@@ -369,9 +371,26 @@
       }
     });
 
+    async function checkMyConn() {
+      const pill = document.getElementById("myConnPill");
+      if (!pill) return;
+      try {
+        const r = await fetch("/health");
+        if (!r.ok) throw new Error("not ok");
+        pill.className = "pill pill-ok";
+        pill.textContent = "🟢 連線正常";
+      } catch (e) {
+        pill.className = "pill pill-warn";
+        pill.textContent = "🔴 連線異常";
+      }
+      if (typeof window.updateAllLiveClocks === "function") window.updateAllLiveClocks();
+    }
+
     const d = new Date(Date.now() + 10 * 60000);
     d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
     document.getElementById("myEvTime").value = d.toISOString().slice(0, 16);
+    checkMyConn();
+    setInterval(checkMyConn, 30000);
     loadMyPrefs().then(() => Promise.all([loadMyWeather(), loadMyHome(), loadMyEvents()]));
   </script>
 </body>

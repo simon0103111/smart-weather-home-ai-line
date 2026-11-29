@@ -283,7 +283,8 @@
   <header class="hud-bar">
     <div class="hud-title">
       <h1>🏠 {{ (owner_label + " 的專屬智慧客廳") if owner_label else "智慧客廳實景模擬器" }}</h1>
-      <span class="live-dot" id="syncLabel">每秒同步 LINE 與網頁指令中</span>
+      <span class="live-dot" id="syncLabel">🟢 連線正常</span>
+      <span id="roomClock" data-live-clock style="display:inline-flex;align-items:center;font-size:0.8rem;padding:4px 10px;border-radius:999px;background:rgba(56,189,248,0.16);color:#bae6fd;border:1px solid rgba(125,211,252,0.4);">🕒 --</span>
     </div>
     <div class="hud-actions">
       <button class="btn btn-green" id="btnArrive">🏠 我到家了（依天氣自動開）</button>
@@ -508,6 +509,7 @@
     </div>
   </section>
 
+  <script src="{{ url_for('static', filename='device.js') }}"></script>
   <script>
     const ROOM_TOKEN = {{ (room_token or "") | tojson }};
     let currentState = { light: false, ac: false, purifier: false, dehumidifier: false };
@@ -565,15 +567,24 @@
     }
 
     async function pollRoom() {
+      const syncEl = document.getElementById("syncLabel");
       try {
         const qs = ROOM_TOKEN ? `?token=${encodeURIComponent(ROOM_TOKEN)}` : "";
         const resp = await fetch(`/api/home/status${qs}`);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
         const data = await resp.json();
         applyVisuals(data);
-        document.getElementById("syncLabel").textContent = `即時同步中（${new Date().toTimeString().slice(0, 8)}）`;
+        syncEl.textContent = "🟢 連線正常（即時同步中）";
+        syncEl.style.color = "#4ade80";
+        syncEl.style.borderColor = "rgba(74, 222, 128, 0.4)";
+        syncEl.style.background = "rgba(6, 199, 85, 0.16)";
       } catch (e) {
-        document.getElementById("syncLabel").textContent = "等待伺服器連線...";
+        syncEl.textContent = "🔴 連線異常（重連中）";
+        syncEl.style.color = "#fca5a5";
+        syncEl.style.borderColor = "rgba(248, 113, 113, 0.5)";
+        syncEl.style.background = "rgba(220, 38, 38, 0.22)";
       }
+      if (typeof window.updateAllLiveClocks === "function") window.updateAllLiveClocks();
     }
 
     async function toggleFromRoom(deviceId) {

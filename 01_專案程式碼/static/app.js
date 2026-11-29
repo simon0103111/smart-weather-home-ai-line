@@ -32,15 +32,24 @@ function showDemoBox(text) {
 
 async function loadHealth() {
   const pills = document.getElementById("statusPills");
+  const nowStr =
+    typeof window.formatTaiwanDateTime === "function"
+      ? window.formatTaiwanDateTime()
+      : new Date().toISOString().slice(0, 16).replace("T", " ").replace(/-/g, "/");
   try {
     const h = await apiJson("/health");
+    const serverTime = h.time_taipei ? h.time_taipei.slice(0, 16).replace(/-/g, "/") : nowStr;
     pills.innerHTML = `
+      <span class="pill pill-ok">🟢 連線正常</span>
+      <span class="pill" data-live-clock>🕒 ${escapeHtml(serverTime)}</span>
       <span class="pill pill-ok">排程：${escapeHtml(h.scheduler)}</span>
       <span class="pill ${h.has_ai_key ? "pill-ok" : "pill-warn"}">AI：${escapeHtml(h.ai_model)}</span>
-      <span class="pill">台灣時間 ${escapeHtml(h.time_taipei.slice(11, 16))}</span>
     `;
   } catch (e) {
-    pills.innerHTML = `<span class="pill pill-warn">連線異常</span>`;
+    pills.innerHTML = `
+      <span class="pill pill-warn">🔴 連線異常</span>
+      <span class="pill" data-live-clock>🕒 ${escapeHtml(nowStr)}</span>
+    `;
   }
 }
 
@@ -177,6 +186,7 @@ async function deleteEvent(id) {
 
 document.addEventListener("DOMContentLoaded", async () => {
   await loadHealth();
+  setInterval(loadHealth, 30000);
   await loadSettings();
   const initTasks = [loadWeather(), loadHomeStatus()];
   if (document.getElementById("eventList")) {
