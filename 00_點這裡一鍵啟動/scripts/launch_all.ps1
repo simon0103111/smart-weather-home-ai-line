@@ -196,7 +196,7 @@ if (-not $runningNow) {
         Write-Host "[錯誤] 虛擬機啟動失敗，請檢查 VirtualBox 錯誤訊息。" -ForegroundColor Red
         exit 1
     }
-    Write-Host "      ✅ 已開啟 VirtualBox 虛擬機視窗（預設帳號/密碼：ubuntu / ubuntu）！" -ForegroundColor Green
+    Write-Host "      ✅ 已開啟 VirtualBox 虛擬機視窗（登入帳號／密碼：simon / simon）！" -ForegroundColor Green
 } else {
     Write-Host "      ✅ Ubuntu 虛擬機已在背景運作中！" -ForegroundColor Green
 }
@@ -247,7 +247,7 @@ for ($i = 1; $i -le $maxWait; $i++) {
 
 if (-not $vmReady) {
     Write-Host "`n⚠️ 等待 Ubuntu VM 網站回應逾時。" -ForegroundColor Yellow
-    Write-Host "   如果是第一次建機、網速較慢，VM 可能還在安裝套件；請在 VirtualBox 視窗登入 ubuntu/ubuntu 執行：" -ForegroundColor Yellow
+    Write-Host "   如果是第一次建機、網速較慢，VM 可能還在安裝套件；請在 VirtualBox 視窗登入 simon / simon 執行：" -ForegroundColor Yellow
     Write-Host "   tail -f /var/log/cloud-init-output.log" -ForegroundColor Cyan
     exit 1
 }

@@ -1,0 +1,85 @@
+﻿========================================================================
+  🐧 Ubuntu 虛擬機（SmartWeatherHome-VM）現場展示指令速查表
+========================================================================
+
+【一、登入帳號與密碼】
+  登入帳號：simon
+  登入密碼：simon
+  ※ 注意：在 Linux 畫面打密碼時，螢幕不會顯示星號（*）或任何字，這是正常的！
+           盲打完 simon 直接按 Enter 就登入成功了，一進去就會自動出現彩色狀態儀表板！
+
+------------------------------------------------------------------------
+【二、最常用的 4 個超短一字指令（上台展示必用！）】
+
+  1. 想看「整體狀態儀表板」（三大服務綠燈、目前公開網址、LINE 狀態、好友數）
+     👉 輸入： status
+     （或輸入 demo 也可以；每次登入也會自動顯示一次！）
+
+  2. 想看「手機 LINE 與網頁的即時連線動態 Log」（🔥 老師最愛看的壓軸畫面！）
+     👉 輸入： log
+     說明：輸入後畫面會停在即時監控狀態，這時用手機對 LINE 傳「今天天氣」
+           或講一段語音，1 秒內就會看到請求飛進 Ubuntu 虛擬機的即時紀錄！
+     ※ 結束監控回到打字畫面：按鍵盤 Ctrl + C
+
+  3. 想看「虛擬機吐出來的即時健康檢查 JSON 資料」
+     👉 輸入： api
+     說明：會漂亮排版印出 hostname ("smart-weather-vm")、
+           runtime_env ("Ubuntu Linux VM")、AI 模型與目前公開網址。
+
+  4. 想看「虛擬機裡面存了哪些專題程式碼檔案」
+     👉 輸入： files
+     說明：會列出 /opt/smart-weather-home 裡面的 app.py、services、templates 等檔案。
+
+------------------------------------------------------------------------
+【三、老師如果想進一步深入檢查，可以輸入這些指令】
+
+  5. 想看「三大背景服務的詳細綠燈狀態」（nginx ＋ 網站API ＋ 內網穿透）
+     👉 輸入： systemctl status nginx smart-home-web smart-home-tunnel
+     ※ 看完按鍵盤 q 鍵離開。
+
+  6. 想看「Cloudflare 內網穿透與 LINE Webhook 自動同步紀錄」
+     👉 輸入： journalctl -q -u smart-home-tunnel -n 20
+     說明：可以看到 VM 自己產生免費 HTTPS 網址並自動寫回 LINE 後台的過程。
+
+  7. 想看「虛擬機 SQLite 資料庫裡目前有哪些 LINE 好友」
+     👉 輸入： sudo sqlite3 /opt/smart-weather-home/data/app.db "SELECT display_name, city, morning_time FROM subscribers;"
+
+  8. 想看「虛擬機 SQLite 資料庫裡目前有哪些排程行事曆」
+     👉 輸入： sudo sqlite3 /opt/smart-weather-home/data/app.db "SELECT id, title, remind_at, repeat_rule, is_notified FROM events;"
+
+  9. 想看「Ubuntu 系統版本、記憶體用量、硬碟空間、網路 IP」
+     👉 看作業系統版本： lsb_release -a
+     👉 看記憶體使用量： free -h
+     👉 看虛擬硬碟空間： df -h
+     👉 看虛擬機網卡 IP： ip -br addr
+
+ 10. 想現場證明「網站真的是跑在虛擬機裡，不是跑在 Windows 上」
+     👉 暫停 VM 網站服務： sudo systemctl stop smart-home-web
+        （這時候重新整理網頁 http://127.0.0.1:8080 會立刻連不上！）
+     👉 立刻恢復網站服務： sudo systemctl start smart-home-web
+        （重新整理網頁，1 秒馬上恢復正常！）
+
+------------------------------------------------------------------------
+【四、常用按鍵與退出方式】
+
+  * 停止滾動中的畫面（例如 log） ：按鍵盤 Ctrl + C
+  * 離開分頁檢視（例如 status） ：按鍵盤 q
+  * 清空黑色畫面讓版面變乾淨   ：輸入 clear 後按 Enter
+  * 登出目前帳號（回到登入畫面） ：輸入 exit 後按 Enter
+
+------------------------------------------------------------------------
+【五、這台虛擬機能不能「複製貼上」指令？】
+
+  ❌ VirtualBox 本身的黑色視窗（純文字 Server 版，沒有裝圖形桌面）
+     不能直接用 Ctrl+C / Ctrl+V 貼上文字。
+
+  ✅ 超簡單解法（100% 可以自由複製貼上、滑鼠反白、還能放大字體！）：
+     1. 在 Windows 打開「命令提示字元（CMD）」或「PowerShell」。
+     2. 貼上並執行下面這一行，連進你的同一台 Ubuntu 虛擬機：
+
+        ssh -p 2222 simon@127.0.0.1
+
+     3. 第一次連線問 yes/no 請打 yes 按 Enter，接著密碼打 simon 按 Enter。
+     4. 進去的完全是同一台 Ubuntu 虛擬機（也會自動出現同一張彩色儀表板！），
+        而且可以直接從這個 txt 檔複製任何指令，按滑鼠右鍵或 Ctrl+V 貼上執行！
+========================================================================

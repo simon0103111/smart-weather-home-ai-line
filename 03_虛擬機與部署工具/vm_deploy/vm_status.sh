@@ -45,7 +45,7 @@ else
 fi
 
 if [ -f /opt/smart-weather-home/data/app.db ]; then
-  COUNTS="$(sqlite3 /opt/smart-weather-home/data/app.db "SELECT (SELECT count(*) FROM subscribers), (SELECT count(*) FROM events);" 2>/dev/null || echo '0|0')"
+  COUNTS="$(sudo -n sqlite3 /opt/smart-weather-home/data/app.db "SELECT (SELECT count(*) FROM subscribers), (SELECT count(*) FROM events);" 2>/dev/null || sqlite3 /opt/smart-weather-home/data/app.db "SELECT (SELECT count(*) FROM subscribers), (SELECT count(*) FROM events);" 2>/dev/null || echo '0|0')"
   SUB_CNT="${COUNTS%%|*}"
   EV_CNT="${COUNTS##*|}"
 fi
