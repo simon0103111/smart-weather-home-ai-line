@@ -260,12 +260,21 @@ $scpExe = (Get-Command scp -ErrorAction SilentlyContinue).Source
 $tmpKey = $null
 if ($sshExe -and (Test-Path $SshKey)) {
     # Copy SSH key to NTFS %TEMP% with strict owner-only ACL (exFAT has no ACLs, which OpenSSH rejects)
-    $tmpKey = Join-Path $env:TEMP "smart_vm_ssh_key"
-    Copy-Item $SshKey $tmpKey -Force
     $me = (whoami).Trim()
+    $staleOld = Join-Path $env:TEMP "smart_vm_ssh_key"
+    if (Test-Path $staleOld) {
+        & icacls $staleOld /grant "${me}:F" 2>$null | Out-Null
+        Remove-Item -Force $staleOld -ErrorAction SilentlyContinue
+    }
+    $tmpKey = Join-Path $env:TEMP "smart_vm_ssh_key_$PID"
+    if (Test-Path $tmpKey) {
+        & icacls $tmpKey /grant "${me}:F" 2>$null | Out-Null
+        Remove-Item -Force $tmpKey -ErrorAction SilentlyContinue
+    }
+    Copy-Item $SshKey $tmpKey -Force
     & icacls $tmpKey /reset 2>$null | Out-Null
     & icacls $tmpKey /inheritance:r 2>$null | Out-Null
-    & icacls $tmpKey /grant:r "${me}:R" 2>$null | Out-Null
+    & icacls $tmpKey /grant:r "${me}:F" 2>$null | Out-Null
 }
 
 if (-not $isFirstBoot -and $sshExe -and $scpExe -and $tmpKey) {

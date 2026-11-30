@@ -53,7 +53,13 @@ sed "s/^User=.*/User=${RUN_USER}/" "${SCRIPT_DIR}/smart-home-tunnel.service" > /
 systemctl daemon-reload
 systemctl enable --now smart-home-web.service
 
-echo "=== [7/7] 啟用 VM 內建 Cloudflare HTTPS 通道並自動同步 LINE Webhook ==="
+echo "=== [7/7] 啟用 VM 內建 Cloudflare HTTPS 通道並安裝登入儀表板 ==="
 systemctl enable --now smart-home-tunnel.service
+if [ -f "${SCRIPT_DIR}/vm_status.sh" ]; then
+  install -m 0755 "${SCRIPT_DIR}/vm_status.sh" /usr/local/bin/vm-status
+fi
+if [ -f "${SCRIPT_DIR}/smart-home-profile.sh" ]; then
+  install -m 0644 "${SCRIPT_DIR}/smart-home-profile.sh" /etc/profile.d/99-smart-home-demo.sh
+fi
 
 echo "=== ✅ Ubuntu VM 全自動部署完成！ ==="
