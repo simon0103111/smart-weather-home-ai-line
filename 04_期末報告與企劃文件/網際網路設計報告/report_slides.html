@@ -453,7 +453,7 @@
   }
 
   .quota-bar-fill {
-    width: 8%;
+    width: 9.5%;
     height: 100%;
     background: #059669;
     border-radius: 999px;
@@ -597,17 +597,17 @@
     報告日期：2026 / 12
   </div>
   <div class="cover-callout">
-    <div class="cover-callout-label">專題核心亮點</div>
+    <div class="cover-callout-label">專題核心三大支柱：VirtualBox Ubuntu 虛擬機 ＋ 網頁與 API ＋ LINE 推播</div>
     <div class="cover-callout-text">
-      以 Ubuntu 22.04 VM 與可攜式本機雙模式部署 Flask 後端，整合氣象署 36 小時預報、環境部 PM2.5 測站、高科大 IAI Hub（Furen-std 文字＋Whisper 語音）與 LINE Messaging API；支援每人獨立晨報、獨立行事曆與專屬模擬智慧客廳，搭配管理員即時 200 則額度監控、手機／電腦自適應介面與斷線自癒通道，打造零硬體成本的準商用智慧生活管家。
+      強制經由 <strong>VirtualBox Ubuntu 22.04 Server 虛擬機</strong>（本機 Port 8080 → VM nginx :80 → Gunicorn :8000）部署 Flask 後端與內建 Cloudflare HTTPS 通道，整合氣象署 36 小時預報、環境部 PM2.5 測站、高科大 IAI Hub（Furen-std 文字＋Whisper 語音）與 LINE Messaging API；支援每人獨立晨報、獨立行事曆與專屬模擬客廳，搭配管理員<strong>好友個別行程增刪管理</strong>、即時 200 則額度監控、VM 登入儀表板與手機／電腦自適應介面，打造零硬體成本的準商用智慧生活管家。
     </div>
   </div>
   <div class="cover-pills">
-    <span class="cover-pill">✔ 15/15 自動化測試通過</span>
+    <span class="cover-pill">✔ 16/16 自動化測試通過</span>
+    <span class="cover-pill">✔ 100% Ubuntu VM + 儀表板</span>
     <span class="cover-pill">✔ LINE 語音 + GPS 定位</span>
-    <span class="cover-pill">✔ 每人獨立設定與家電</span>
+    <span class="cover-pill">✔ 管理員個別好友行程增刪</span>
     <span class="cover-pill">✔ 200 則官方額度監控</span>
-    <span class="cover-pill">✔ 實景客廳 + Wokwi ESP32</span>
   </div>
 </section>
 
@@ -640,12 +640,12 @@
           <div class="f-mini-desc">每位好友擁有隔離的 4 項家電狀態，支援全螢幕動畫客廳與 Wokwi ESP32 即時同步。</div>
         </div>
         <div class="f-mini">
-          <div class="f-mini-title">🔒 多人隱私與管理總控台</div>
-          <div class="f-mini-desc">簽章 Magic-Link 個人專頁＋管理員密碼總控台，公共行事曆僅管理員可見並即時監控 200 則額度。</div>
+          <div class="f-mini-title">🔒 多人隱私與個別行程總控</div>
+          <div class="f-mini-desc">簽章 Magic-Link 個人專頁＋管理員密碼總控台，可單獨檢視並幫任一好友新增／刪除行程與監控 200 則額度。</div>
         </div>
         <div class="f-mini">
-          <div class="f-mini-title">🛡️ 24/7 常駐與 RWD 適配</div>
-          <div class="f-mini-desc">防休眠、免重啟熱重載、每日 04:00 零斷線保養、5 分鐘通道自癒，並自動適配手機／電腦排版。</div>
+          <div class="f-mini-title">🛡️ Ubuntu VM 隨身一鍵與 RWD</div>
+          <div class="f-mini-desc">隨身硬碟一鍵掛載 Ubuntu VM（Port 8080）、登入儀表板、防休眠自癒、即時台灣時間與手機／電腦自適應。</div>
         </div>
       </div>
     </div>
@@ -705,7 +705,7 @@
 
     <rect x="20" y="168" width="224" height="78" rx="10" fill="#0f172a"/>
     <text x="132" y="200" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">👑 管理員總控台 /admin</text>
-    <text x="132" y="223" text-anchor="middle" font-size="12" fill="#cbd5e1">全體設定、公共行事曆、200則額度</text>
+    <text x="132" y="223" text-anchor="middle" font-size="11.5" fill="#cbd5e1">好友個別行程增刪、設定、200則額度</text>
 
     <rect x="20" y="260" width="224" height="78" rx="10" fill="#135d7f"/>
     <text x="132" y="292" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">🏠 實景客廳 /room?token=</text>
@@ -721,14 +721,14 @@
     <line x1="262" y1="392" x2="316" y2="392" stroke="#d95d1e" stroke-width="2.2" stroke-dasharray="5,4" marker-end="url(#ao)"/>
     <text x="289" y="380" text-anchor="middle" font-size="11" font-weight="700" fill="#d95d1e">JSON輪詢</text>
 
-    <!-- Center: Self-Hosted Server (VM / Portable) -->
+    <!-- Center: Self-Hosted Server (VirtualBox Ubuntu 22.04 VM) -->
     <rect x="322" y="8" width="420" height="446" rx="16" fill="#eaf5fb" stroke="#135d7f" stroke-width="2.4"/>
-    <text x="532" y="38" text-anchor="middle" font-size="17.5" font-weight="800" fill="#135d7f">自架伺服器核心（Ubuntu 22.04 VM / 可攜式主機）</text>
-    <text x="532" y="58" text-anchor="middle" font-size="12.5" fill="#475569">防休眠 + 熱重載守護 + 每日 04:00 保養 + 5 分鐘通道自癒</text>
+    <text x="532" y="38" text-anchor="middle" font-size="17" font-weight="800" fill="#135d7f">VirtualBox Ubuntu 22.04 Server 虛擬機</text>
+    <text x="532" y="58" text-anchor="middle" font-size="12" fill="#475569">隨身硬碟一鍵掛載 ＋ 本機 :8080→VM :80 ＋ 登入儀表板 (simon)</text>
 
     <rect x="342" y="74" width="380" height="66" rx="10" fill="#135d7f"/>
-    <text x="532" y="102" text-anchor="middle" font-size="15.5" font-weight="700" fill="#fff">Waitress (Win) / nginx + Gunicorn (VM)</text>
-    <text x="532" y="124" text-anchor="middle" font-size="12.2" fill="#dbeff8">Flask Web API、HMAC 驗簽、Magic-Link 權杖與管理員權限隔離</text>
+    <text x="532" y="102" text-anchor="middle" font-size="15.2" font-weight="700" fill="#fff">nginx (:80) → Gunicorn (:8000) Flask API</text>
+    <text x="532" y="124" text-anchor="middle" font-size="12" fill="#dbeff8">systemd 開機常駐、HMAC 驗簽、Magic-Link 與 401/403 權限隔離</text>
 
     <line x1="532" y1="142" x2="532" y2="158" stroke="#135d7f" stroke-width="2.2" marker-end="url(#at)"/>
 
@@ -745,9 +745,9 @@
     <text x="532" y="329" text-anchor="middle" font-size="10.8" fill="#bae6fd">資料表：subscribers / events / user_devices / settings / push_logs</text>
 
     <rect x="342" y="352" width="380" height="82" rx="10" fill="#0c3c54"/>
-    <text x="532" y="383" text-anchor="middle" font-size="15.5" font-weight="700" fill="#fff">cloudflared HTTPS Tunnel (HTTP/2)</text>
+    <text x="532" y="383" text-anchor="middle" font-size="15.2" font-weight="700" fill="#fff">VM 內建 cloudflared (smart-home-tunnel)</text>
     <text x="532" y="405" text-anchor="middle" font-size="12" fill="#dbeff8">突破校園防火牆、啟動自動同步 LINE Webhook、斷線自動重連</text>
-    <text x="532" y="423" text-anchor="middle" font-size="11.5" fill="#86efac">雙備援：Cloudflare Quick Tunnel + localhost.run SSH</text>
+    <text x="532" y="423" text-anchor="middle" font-size="11.5" fill="#86efac">開機自啟 ＋ 04:00 零斷線保養 ＋ 5 分鐘通道健康自癒</text>
 
     <!-- Arrows Center -> Right -->
     <line x1="746" y1="100" x2="836" y2="70" stroke="#135d7f" stroke-width="2.4" marker-start="url(#at)" marker-end="url(#at)"/>
@@ -780,10 +780,10 @@
     <line x1="990" y1="281" x2="990" y2="296" stroke="#068a3e" stroke-width="2.5" marker-start="url(#ag)" marker-end="url(#ag)"/>
   </svg>
   <div class="arch-flow-bar">
-    <strong>核心資料流：</strong>
-    ① 手機 LINE（文字／語音／定位／按鈕）→ cloudflared HTTPS → Flask 驗簽與多用戶分流 → 呼叫 CWA／MOENV 真實資料與高科大 IAI → 寫入獨立 SQLite 資料表並免費 Reply 回覆；
-    ② APScheduler 每 30 秒掃描每人晨報與到點行程、每小時檢查極端天氣並更新快取；
-    ③ 實景客廳與 Wokwi ESP32 即時同步家電狀態。
+    <strong>三大支柱核心資料流：</strong>
+    ① 手機 LINE（文字／語音／定位／按鈕）→ VM 內建 cloudflared HTTPS → Ubuntu VM (<code>nginx :80 → Gunicorn :8000 Flask</code>) 驗簽與分戶 → CWA／MOENV ＋ 高科大 AI → 免費 Reply 回覆；
+    ② 本機透過 <code>http://127.0.0.1:8080</code> 連進 VM 進行管理與展示；
+    ③ APScheduler 獨立排程推播並同步實景客廳與 Wokwi ESP32。
   </div>
   <div class="slide-footer">
     <span>自架 VM 智慧生活與模擬家居 × AI &amp; LINE 推播系統</span>
@@ -794,8 +794,8 @@
 <!-- ==================== SLIDE 4: TECH STACK & DEPLOYMENT ==================== -->
 <section class="slide">
   <div class="slide-header">
-    <h1 class="slide-title">技術棧、雙環境部署與常駐運維</h1>
-    <span class="slide-kicker">03 ｜ Tech Stack &amp; Ops</span>
+    <h1 class="slide-title">技術棧、Ubuntu 虛擬機部署與常駐運維</h1>
+    <span class="slide-kicker">03 ｜ Tech Stack &amp; VM</span>
   </div>
   <div class="two-col">
     <div style="flex:1.45;">
@@ -808,32 +808,30 @@
           </tr>
         </thead>
         <tbody>
-          <tr><td><strong>虛擬化／系統</strong></td><td>VirtualBox + Ubuntu 22.04 / Win</td><td>提供 cloud-init 自動化 seed.iso 與隨身碟免安裝雙部署</td></tr>
-          <tr><td><strong>Web 與伺服器</strong></td><td>Python Flask + Waitress / nginx</td><td>8 執行緒穩定 WSGI、自動避開 Windows 保留埠（18080）</td></tr>
+          <tr><td><strong>虛擬化／系統</strong></td><td>VirtualBox 7.2 + Ubuntu 22.04</td><td>665 MB 官方 OVA ＋ <code>seed.iso</code> 自動裝機，整台 VM 存於隨身硬碟</td></tr>
+          <tr><td><strong>Web 與伺服器</strong></td><td>nginx (:80) + Gunicorn + Flask</td><td>本機 NAT <code>127.0.0.1:8080→VM:80</code>（避開 Windows 保留埠 <code>8000</code>）</td></tr>
           <tr><td><strong>排程與資料庫</strong></td><td>APScheduler + SQLite3</td><td>原子領取到期行程防重複推播、零停機 Schema 自動遷移</td></tr>
           <tr><td><strong>AI 與語音辨識</strong></td><td>高科大 IAI（Furen-std / Asr）+ ffmpeg</td><td>自然語言解析、防幻覺建議、M4A→16kHz 降噪 WAV 轉譯</td></tr>
           <tr><td><strong>政府開放資料</strong></td><td>CWA F-C0032-001 / MOENV aqx_p_432</td><td>36h 三時段預報、全台空氣測站 Haversine GPS 距離比對</td></tr>
           <tr><td><strong>LINE 整合</strong></td><td>Messaging API + HMAC-SHA256</td><td>六宮格選單、Flex 卡片、Postback、Multicast 與官方額度查詢</td></tr>
-          <tr><td><strong>安全與前端</strong></td><td>itsdangerous + device.js + RWD CSS</td><td>簽章個人 Magic-Link、管理員 Session 驗證、手機／電腦自適應</td></tr>
-          <tr><td><strong>內網穿透</strong></td><td>cloudflared (HTTP/2) + SSH 備援</td><td>免公網 IP 取得 HTTPS，自動同步 Webhook 並每 5 分鐘自癒</td></tr>
+          <tr><td><strong>安全與前端</strong></td><td>itsdangerous + device.js + RWD CSS</td><td>簽章個人 Magic-Link、管理員個別行程增刪、即時時間與手機適配</td></tr>
+          <tr><td><strong>內網穿透</strong></td><td>VM 內建 cloudflared (HTTP/2)</td><td>免公網 IP 取得 HTTPS，自動同步 LINE Webhook 並每 5 分鐘自癒</td></tr>
         </tbody>
       </table>
     </div>
     <div class="vm-card">
-      <div class="vm-section-title">🖥️ Ubuntu VM 雙網卡標準部署</div>
+      <div class="vm-section-title">🐧 100% Ubuntu 22.04 VM 強制架構</div>
       <ul class="bullet-list">
-        <li><strong>規格</strong>：2 vCPU / 2 GB RAM / 20 GB，透過 <code>seed.iso</code> 開機自動安裝套件、nginx 與 systemd 服務。</li>
-        <li><strong>網卡 1 (NAT)</strong> 對外連線 API；<strong>網卡 2 (橋接)</strong> 提供區網管理連線。</li>
+        <li><strong>規格</strong>：2 vCPU / 2 GB RAM，<code>seed.iso</code> 開機全自動裝妥 <code>nginx</code>、<code>smart-home-web</code>、<code>smart-home-tunnel</code> 與 <code>ffmpeg</code>。</li>
+        <li><strong>現場展示儀表板</strong>：登入 <code>simon / simon</code> 自動跳出三大服務 <code>[OK]</code> 狀態表，內建 <code>status</code>／<code>log</code>／<code>api</code>／<code>files</code> 一字指令。</li>
       </ul>
-      <div class="vm-section-title">🧳 Windows 可攜式一鍵啟動</div>
+      <div class="vm-section-title">🧳 隨身硬碟跨電腦一鍵啟動</div>
       <ul class="bullet-list">
-        <li>完整打包離線 <code>.venv</code>、<code>ffmpeg.exe</code>、<code>cloudflared.exe</code> 至外接硬碟，雙擊 <code>.bat</code> 一鍵上線。</li>
+        <li>自動查登錄檔找 VirtualBox（含 D 槽／沒裝自動安裝）、掛載隨身碟 VM、撞埠自動切 <code>8080→8088</code>，SSH 同步最新程式不覆蓋資料庫。</li>
       </ul>
       <div class="vm-section-title">🛡️ 24/7 長時間常駐穩定防護</div>
       <ul class="bullet-list">
-        <li><strong>防休眠</strong>：呼叫 Windows <code>SetThreadExecutionState</code> 允許關螢幕省電但主機不斷網（筆電僅約 NT$ 1～1.5/日）。</li>
-        <li><strong>免重啟熱重載</strong>：<code>run_hot_reload.py</code> 偵測改碼並經語法檢查後平滑載入，不中斷公開網址。</li>
-        <li><strong>每日 04:00 保養 ＋ 5 分鐘通道自癒</strong>：清記憶體與 Log（不換網址），僅在連續 2 次斷線才自動重連並重設 Webhook。</li>
+        <li><strong>Windows 防休眠</strong>：允許關螢幕省電但 VM 不斷線；搭配每日 <strong>04:00 零斷線保養</strong> ＋ <strong>5 分鐘通道自癒</strong>。</li>
       </ul>
     </div>
   </div>
@@ -957,10 +955,10 @@
           <span style="font-size:12.5px;color:#047857;font-weight:700;">免費查詢 API</span>
         </div>
         <div style="font-size:19px;font-weight:800;color:#0f172a;margin-top:6px;">
-          實測同步：已使用 <span style="color:#135d7f;">16 / 200</span> 則　<span style="color:#059669;font-size:15px;">（剩餘 184 則可用）</span>
+          實測同步：已使用 <span style="color:#135d7f;">19 / 200</span> 則　<span style="color:#059669;font-size:15px;">（剩餘 181 則可用）</span>
         </div>
         <div class="quota-bar-bg"><div class="quota-bar-fill"></div></div>
-        <div style="font-size:12.5px;color:#334155;">串接 <code>/v2/bot/message/quota</code> 與 <code>consumption</code>，每次推播變動立即同步＋每 60 秒更新，色階進度條防超額。</div>
+        <div style="font-size:12.5px;color:#334155;">串接 <code>/v2/bot/message/quota</code> 與 <code>consumption</code>，每次推播立即同步＋每 60 秒更新；LINE 官方 Webhook 實測 <code>HTTP 200 OK</code>。</div>
       </div>
     </div>
   </div>
@@ -1003,9 +1001,9 @@
       <span class="role-tag bg-green">管理員總控台</span>
       <div class="role-title">👑 /admin（雙重驗證）</div>
       <ul class="bullet-list">
-        <li><strong>本機直連免密</strong>（127.0.0.1 無代理標頭自動認證）；<strong>外部手機／學校網路</strong>須經 <code>/admin/login</code> 輸入密碼登入。</li>
-        <li><strong>全體好友總覽</strong>：檢視與代改任一好友的備註、縣市、測站、晨報時間，並一鍵發送 LINE 確認通知或單獨測推。</li>
-        <li><strong>公共＋全體行事曆管理</strong>：清楚標示建立者，可即時改時或刪除。</li>
+        <li><strong>本機直連免密</strong>（<code>127.0.0.1:8080</code>）；<strong>外部手機／學校網路</strong>須經 <code>/admin/login</code> 輸入密碼登入。</li>
+        <li><strong>全體好友設定</strong>：檢視與代改任一好友備註、縣市、測站、晨報時間，一鍵發送 LINE 確認通知或單獨測推。</li>
+        <li><strong>好友個別行程表增刪管理</strong>：可單獨切換看任一位好友的行程，幫他直接新增（單次／每天／每週）、改時間或刪除。</li>
         <li><strong>官方 200 則額度儀表板 ＋ 40 筆稽核紀錄</strong>。</li>
       </ul>
     </div>
@@ -1013,8 +1011,8 @@
 
   <div class="rwd-strip">
     <div>
-      <strong style="color:#135d7f;">📱 自動偵測手機／電腦響應式適配（device.js + RWD CSS）：</strong>
-      依螢幕寬度、觸控指標與 LINE 內建瀏覽器特徵自動切換 <code>📱 手機適配模式</code>／<code>💻 電腦寬螢幕模式</code>；手機端自動轉為單欄表單、44px 大觸控鈕、橫向 36h 預報列與 2×2 卡片按鈕網格，徹底解決文字重疊與 iOS 輸入放大跑版。
+      <strong style="color:#135d7f;">📱 自動偵測手機／電腦 RWD ＋ 台灣即時時間狀態列（device.js）：</strong>
+      自動偵測螢幕寬度與觸控切換 <code>📱 手機適配</code>／<code>💻 電腦模式</code>（44px 觸控鈕、防 iOS 縮放），全站 4 頁於 <code>🟢 連線正常</code> 旁統一顯示 <code>🐧 Ubuntu Linux VM</code> 與 <code>🕒 年/月/日 時:分</code>。
     </div>
   </div>
   <div class="slide-footer">
@@ -1100,10 +1098,10 @@
   </div>
 
   <div class="stat-row">
-    <div class="stat-box"><div class="stat-num">15 / 15</div><div class="stat-lbl">單元與端對端測試全過</div></div>
+    <div class="stat-box"><div class="stat-num">16 / 16</div><div class="stat-lbl">單元與端對端測試全過</div></div>
     <div class="stat-box"><div class="stat-num" style="color:#068a3e;">100%</div><div class="stat-lbl">3 組真實 M4A 語音辨識</div></div>
-    <div class="stat-box"><div class="stat-num" style="color:#e86f2c;">1.7 km</div><div class="stat-lbl">GPS 實測配對最近測站</div></div>
-    <div class="stat-box"><div class="stat-num" style="color:#0f172a;">0 錯誤</div><div class="stat-lbl">線上熱重載與日誌檢核</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:#e86f2c;">200 OK</div><div class="stat-lbl">LINE 官方 Webhook 實測</div></div>
+    <div class="stat-box"><div class="stat-num" style="color:#0f172a;">3 大支柱</div><div class="stat-lbl">Ubuntu VM ＋ API ＋ LINE</div></div>
   </div>
 
   <div class="two-col">
@@ -1113,16 +1111,16 @@
           <tr><th>實測驗證項目</th><th style="width:130px;">驗證結果</th></tr>
         </thead>
         <tbody>
+          <tr><td>Ubuntu 22.04 VM 強制運作 ＋ <code>simon</code> 登入儀表板</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
           <tr><td>氣象署 36h 三時段 ＋ 環境部 PM2.5 即時串接</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
           <tr><td>LINE 語音 M4A → ffmpeg WAV → 高科大 Asr 指令</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>LINE 傳送 GPS 定位 → Haversine 配對最近測站</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>5 分鐘多輪追問記憶（「台中天氣」→「那明天呢？」）</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>30分後／10分前提醒、每日／每週重複與延後 10 分</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>LINE 傳送 GPS 定位 → Haversine 配對最近測站 (1.7 km)</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>5 分鐘多輪記憶 ＋ 重複行事曆 ＋ 延後 10 分互動鈕</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
           <tr><td>每人獨立晨報時間 ＋ 異常空品／大雨警示冷卻</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>公共行事曆僅管理員可見 ＋ 跨使用者隔離 (401/403)</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>管理員 200 則官方額度即時同步 (16 / 200)</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>實景客廳 /room ＋ Wokwi ESP32 家電同步</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
-          <tr><td>手機／電腦自動適配 ＋ 熱重載免重啟熱更新</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>公共行程鎖 401 ＋ 管理員個別好友行程表增刪查</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>管理員 200 則官方額度即時同步 (19 / 200)</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>實景客廳 /room ＋ Wokwi ESP32 家電即時同步</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
+          <tr><td>手機／電腦自動適配 ＋ 台灣即時時間狀態列</td><td style="color:#068a3e;font-weight:800;">✔ 通過</td></tr>
         </tbody>
       </table>
     </div>
@@ -1130,16 +1128,16 @@
     <div style="flex:0.95;background:#f4f8fb;border:1px solid #d5e6f2;border-radius:16px;padding:20px 22px;display:flex;flex-direction:column;justify-content:space-between;">
       <div>
         <div style="font-size:19px;font-weight:800;color:#135d7f;margin-bottom:14px;">🎬 課堂 3 分鐘現場 Demo 劇本</div>
-        <ul class="bullet-list" style="font-size:14.8px;">
-          <li><strong>Step 1（一鍵啟動與手機 LINE）</strong>：展示公開網址與 LINE 六宮格選單，直接<strong>按住麥克風語音問天氣</strong>並追問「那明天呢？」。</li>
-          <li><strong>Step 2（GPS 定位與重複行程）</strong>：傳送位置資訊鎖定最近測站，再說「2分鐘後提醒Demo，1分鐘前提醒」展示 Flex 卡片與一鍵延後。</li>
-          <li><strong>Step 3（個人專頁與隱私隔離）</strong>：傳「我的設定」開啟 <code>/my?token=</code> 專屬手機版面，對比外部開 <code>/</code> 看不到公共行事曆。</li>
+        <ul class="bullet-list" style="font-size:14.5px;">
+          <li><strong>Step 1（Ubuntu 虛擬機驗證）</strong>：登入 VM <code>simon/simon</code> 展示三大服務 <code>[OK]</code> 儀表板，輸入 <code>log</code> 開啟即時動態監控。</li>
+          <li><strong>Step 2（手機 LINE 語音連動 VM）</strong>：按住麥克風問天氣並追問「那明天呢？」，現場讓老師看到 1 秒內請求飛進 VM 黑視窗！</li>
+          <li><strong>Step 3（GPS 定位與隱私隔離）</strong>：傳定位鎖定測站，開 <code>/my?token=</code> 專屬手機頁，對比外部開 <code>/</code> 隱藏公共行程。</li>
           <li><strong>Step 4（智慧家居即時聯動）</strong>：喊「我到家了」，現場同步亮起實景客廳動畫與 Wokwi ESP32 燈號／風扇／OLED。</li>
-          <li><strong>Step 5（管理員總控台）</strong>：開啟 <code>/admin</code> 展示全體好友個人化設定、一鍵確認推播與即時 <strong>16 / 200 官方額度計量條</strong>。</li>
+          <li><strong>Step 5（管理員總控台）</strong>：開 <code>http://127.0.0.1:8080/admin</code> 示範<strong>單獨幫好友新增／刪除個別行程</strong>與 <strong>19 / 200 官方額度計量條</strong>。</li>
         </ul>
       </div>
-      <div style="background:#e2f7eb;border-radius:10px;padding:11px 14px;font-size:13.5px;color:#065f46;font-weight:600;">
-        💡 所有測試腳本已強制隔離暫存資料庫，絕不汙染正式好友名單或消耗額度。
+      <div style="background:#e2f7eb;border-radius:10px;padding:11px 14px;font-size:13.2px;color:#065f46;font-weight:600;">
+        💡 全部 16 項測試強制隔離暫存資料庫，絕不汙染正式好友名單或消耗推播額度。
       </div>
     </div>
   </div>
@@ -1160,9 +1158,9 @@
     <div class="r-card" style="background:#e7f8ef;border:1px solid #bbf7d0;">
       <div class="r-card-title c-green">✅ 本次專題關鍵收穫與工程突破</div>
       <ul class="bullet-list">
-        <li><strong>真實系統整合</strong>：從零打通 VM 雙網卡、HTTPS 內網穿透、政府 Open Data、高科大 AI/ASR 與 LINE Messaging API 全鏈路。</li>
+        <li><strong>三大核心全鏈路整合</strong>：將 VirtualBox Ubuntu 22.04 虛擬機（Port 8080→80→8000）、HTTPS 內網穿透、Open Data、高科大 AI/ASR 與 LINE API 打包成隨身硬碟一鍵系統。</li>
         <li><strong>AI 工程化思維</strong>：體會純 LLM 的算數與語音幻覺限制，透過「Python 確定性運算 ＋ Grounding 真實資料 ＋ ffmpeg 轉檔降噪」把可用性拉到準商用等級。</li>
-        <li><strong>多使用者安全與運維</strong>：落實資料庫分戶隔離、簽章憑證、官方額度監控、防休眠熱重載與斷線自癒，真正能讓多位真實好友同時穩定使用。</li>
+        <li><strong>多人安全管理與版控</strong>：落實分戶隔離、管理員個別好友行程增刪、16/16 自動化測試、官方額度監控，並以私人 GitHub 嚴格排除金鑰與資料庫安全管理。</li>
         <li><strong>零硬體 IoT 展示</strong>：以實景客廳動畫搭配 Wokwi ESP32，免採購硬體也能呈現高度直覺的智慧居家聯動。</li>
       </ul>
     </div>
