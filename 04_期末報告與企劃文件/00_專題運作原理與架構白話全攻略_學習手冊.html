@@ -789,7 +789,7 @@
 <!-- ==================== CHAPTER 4 ==================== -->
 <h2 class="chapter page-start">第 4 章：專案資料夾與檔案地圖（不用寫程式也看得懂分工）</h2>
 
-<p>整個專題已經整齊打包在隨身硬碟 <code>F:\SmartWeatherHome_Portable\</code> 裡（並同步備份到私人 GitHub），只分成 5 個一目瞭然的大資料夾：</p>
+<p>整個專題已經整齊打包在隨身硬碟 <code>F:\SmartWeatherHome_Portable\</code> 裡（並已切換為公開 GitHub 方便組員與同學下載報告檔案），只分成 5 個一目瞭然的大資料夾：</p>
 
 <table>
   <thead>
@@ -1269,7 +1269,7 @@
 
 <div class="qa-card">
   <div class="qa-q">Q15：你們在 GitHub 上怎麼管理程式碼安全？API Key 會不會不小心傳上去？</div>
-  <div class="qa-a"><strong>建議回答：</strong>所有真實金鑰全放在本機 <code>.env</code> 檔，程式只讀環境變數，並透過 <code>.gitignore</code> 嚴格排除 <code>.env</code>、內含金鑰的 <code>seed.iso</code>、SSH 私鑰、含好友資料的 <code>data/app.db</code> 與整個 <code>SmartWeatherHome-VM/</code> 虛擬磁碟；GitHub 私人儲存庫只放空白範本 <code>.env.example</code>。</div>
+  <div class="qa-a"><strong>建議回答：</strong>所有真實金鑰全放在本機 <code>.env</code> 檔，程式只讀環境變數，並透過 <code>.gitignore</code> 嚴格排除 <code>.env</code>、內含金鑰的 <code>seed.iso</code>、SSH 私鑰、含好友資料的 <code>data/app.db</code> 與整個 <code>SmartWeatherHome-VM/</code> 虛擬磁碟；即使將 GitHub 公開給同學下載，裡面也只有空白範本 <code>.env.example</code>，完全零金鑰外洩風險。</div>
 </div>
 
 <div class="callout callout-orange" style="margin-top:10px;">
