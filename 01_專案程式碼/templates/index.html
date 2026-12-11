@@ -161,9 +161,12 @@
           試試看輸入：「明天台北會下雨嗎」、「30分鐘後提醒我開會，10分鐘前提醒」、「我到家了」
         </p>
         <div class="inline-form">
-          <input type="text" id="aiTestInput" placeholder="輸入自然語言測試指令..." />
-          <button class="btn btn-green" id="btnRunAiTest">送出測試</button>
+          <input type="text" id="aiTestInput" placeholder="自由聊天、上網查最新新聞、查天氣或輸入控制指令..." />
+          <button class="btn btn-green" id="btnRunAiTest">送出</button>
         </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:0.82rem;color:#334155;">
+          <input type="checkbox" id="aiTestForceWeb" /> 🌐 強制即時連網搜尋最新資訊（新聞／查詢也會自動觸發）
+        </label>
         <pre class="ai-reply-preview" id="aiTestOutput" hidden></pre>
         <div class="toast-area" id="demoResultBox" hidden></div>
       </div>

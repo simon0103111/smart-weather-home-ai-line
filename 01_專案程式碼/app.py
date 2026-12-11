@@ -102,12 +102,23 @@ def build_help_text() -> str:
         "2️⃣ 🎙️ 直接按麥克風「用語音說」就能查天氣或建立行事曆！\n"
         "3️⃣ 📍 點左下角「＋ → 位置資訊」自動找離你最近的空氣測站！\n"
         "4️⃣ 🔁 單次／重複提醒：「30分鐘後出門，10分鐘前提醒」、「每天晚上10點提醒吃藥」、「每週一早上8點提醒開會」\n"
-        "5️⃣ ⏰ 修改／個人設定：「幫我把提醒提早10分鐘」、「每天早上7點推播」、「我的設定」、「關閉異常警報」\n"
-        "6️⃣ 🏠 智慧家居聯動：「我到家了」、「我出門了」、「開冷氣」、「關燈」"
+        "5️⃣ ⏰ 個人設定與家電門檻：「每天早上7點推播」、「我的設定」、「到家26度開冷氣」、「出門32度開冷氣」\n"
+        "6️⃣ 🏠 智慧家居聯動：「我到家了」、「我出門了」、「開冷氣」、「關燈」\n"
+        "7️⃣ 🤖 自由 AI 對話與即時連網：直接聊天問答，或說「上網查今天新聞」、「幫我查 2026 台灣連假」"
     )
 
 
-def handle_user_command(text: str, source_user_id: str = "") -> dict[str, Any]:
+def _parse_optional_float(body: dict[str, Any], key: str, lo: float, hi: float) -> float | None:
+    if key not in body or body[key] is None or str(body[key]).strip() == "":
+        return None
+    try:
+        val = float(body[key])
+    except (TypeError, ValueError):
+        return None
+    return max(lo, min(hi, val))
+
+
+def handle_user_command(text: str, source_user_id: str = "", force_web: bool = False) -> dict[str, Any]:
     """Shared multi-user command processor for LINE text/voice and Web AI test box."""
     settings = db.get_settings()
     sub = db.get_subscriber(source_user_id) if source_user_id else None
@@ -118,27 +129,34 @@ def handle_user_command(text: str, source_user_id: str = "") -> dict[str, Any]:
     public_url = settings.get("public_web_url") or Config.PUBLIC_WEB_URL
     my_url, my_room_url = _personal_urls(public_url, source_user_id)
 
-    parsed = ai_service.parse_user_intent(
-        text, default_city=default_city, user_id=source_user_id
-    )
+    if force_web:
+        parsed: dict[str, Any] = {"intent": "ai_chat", "force_web": True, "question": text, "parser": "web_forced"}
+    else:
+        parsed = ai_service.parse_user_intent(
+            text, default_city=default_city, user_id=source_user_id
+        )
     intent = parsed.get("intent", "help")
 
     if intent == "get_my_prefs":
         target_uid = source_user_id or settings.get("line_user_id", Config.LINE_USER_ID)
         cur = db.get_subscriber(target_uid) if target_uid else None
+        hp = db.get_effective_home_prefs(target_uid)
         mt = (cur.get("morning_time") if cur else None) or settings.get("morning_time", "06:00")
         ct = (cur.get("city") if cur else None) or default_city
         st = (cur.get("station") if cur else "") or "自動對應"
         alert_on = bool(cur.get("alert_enabled", 1)) if cur else True
         pending_cnt = len(db.list_events(include_notified=False, user_id=target_uid or None))
         mt_label = "已關閉" if mt.upper() == "OFF" else f"每天 {mt}"
+        away_str = f"≥ {hp['away_temp_threshold']:g}°C 維持開冷氣" if hp["away_temp_threshold"] > 0 else "一律全部關閉"
         reply_text = (
             f"⚙️【您的專屬個人設定】\n"
             f"⏰ 專屬早安晨報：{mt_label}\n"
             f"📍 專屬城市／測站：{ct}（{st}）\n"
             f"🚨 異常天氣主動警示：{'開啟中' if alert_on else '已關閉'}\n"
+            f"🏠 到家自動門檻：冷氣 ≥ {hp['temp_threshold']:g}°C｜PM2.5 ≥ {hp['pm25_threshold']:g}｜降雨 ≥ {hp['pop_threshold']:g}%｜開燈：{'開' if hp['home_auto_light'] else '關'}\n"
+            f"🚪 出門自動規則：{away_str}\n"
             f"📅 待提醒行事曆：{pending_cnt} 筆\n"
-            f"💡 直接打字「每天早上7點推播」、「關閉異常警報」或點下方連結開啟您的專屬網頁！"
+            f"💡 可直接說「到家26度開冷氣」、「出門32度開冷氣」、「每天早上7點推播」或點下方專屬網頁修改！"
         )
         if my_url:
             reply_text += f"\n🌐 我的專屬管理頁：{my_url}\n🏠 我的專屬智慧客廳：{my_room_url}"
@@ -150,21 +168,34 @@ def handle_user_command(text: str, source_user_id: str = "") -> dict[str, Any]:
         new_mt = parsed.get("morning_time")
         new_city = parsed.get("city") or None
         new_alert = parsed.get("alert_enabled") if "alert_enabled" in parsed else None
+        new_temp_th = parsed.get("temp_threshold") if "temp_threshold" in parsed else None
+        new_pm25_th = parsed.get("pm25_threshold") if "pm25_threshold" in parsed else None
+        new_pop_th = parsed.get("pop_threshold") if "pop_threshold" in parsed else None
+        new_auto_light = parsed.get("home_auto_light") if "home_auto_light" in parsed else None
+        new_away_temp = parsed.get("away_temp_threshold") if "away_temp_threshold" in parsed else None
         updated_sub = db.update_subscriber_prefs(
             target_uid,
             morning_time=new_mt if new_mt else None,
             city=normalize_city_name(new_city) if new_city else None,
             alert_enabled=bool(new_alert) if new_alert is not None else None,
+            temp_threshold=float(new_temp_th) if new_temp_th is not None else None,
+            pm25_threshold=float(new_pm25_th) if new_pm25_th is not None else None,
+            pop_threshold=float(new_pop_th) if new_pop_th is not None else None,
+            home_auto_light=bool(new_auto_light) if new_auto_light is not None else None,
+            away_temp_threshold=float(new_away_temp) if new_away_temp is not None else None,
         )
+        hp = db.get_effective_home_prefs(target_uid)
         mt_val = (updated_sub or {}).get("morning_time", "06:00")
         ct_val = (updated_sub or {}).get("city", default_city)
         al_val = bool((updated_sub or {}).get("alert_enabled", 1))
         mt_label = "已關閉" if mt_val.upper() == "OFF" else f"每天 {mt_val}"
+        away_str = f"≥ {hp['away_temp_threshold']:g}°C 開冷氣" if hp["away_temp_threshold"] > 0 else "全部關閉"
         reply_text = (
             f"✅ 已更新您的專屬設定（不影響其他好友）！\n"
-            f"⏰ 早安晨報：{mt_label}\n"
-            f"📍 專屬城市：{ct_val}\n"
-            f"🚨 異常氣象警示：{'開啟' if al_val else '關閉'}"
+            f"⏰ 早安晨報：{mt_label}｜📍 {ct_val}\n"
+            f"🚨 異常氣象警示：{'開啟' if al_val else '關閉'}\n"
+            f"🏠 到家門檻：冷氣 ≥ {hp['temp_threshold']:g}°C｜PM2.5 ≥ {hp['pm25_threshold']:g}｜降雨 ≥ {hp['pop_threshold']:g}%｜開燈：{'開' if hp['home_auto_light'] else '關'}\n"
+            f"🚪 出門規則：{away_str}"
         )
         msg = attach_quick_reply({"type": "text", "text": reply_text}, default_weather_quick_replies())
         return {
@@ -350,8 +381,9 @@ def handle_user_command(text: str, source_user_id: str = "") -> dict[str, Any]:
         return {"intent": intent, "parsed": parsed, "reply_text": reply_text, "messages": [msg], "devices": result["devices"]}
 
     if intent == "home_leave":
-        result = home_service.activate_away_mode(user_id=source_user_id or None)
-        reply_text = result["summary"] + "\n📡 實景客廳與模擬家電已同步關閉！"
+        weather = weather_service.get_weather_and_air(city=default_city, station=default_station)
+        result = home_service.activate_away_mode(user_id=source_user_id or None, weather=weather)
+        reply_text = result["summary"] + "\n📡 實景客廳與模擬家電已即時同步！"
         return {"intent": intent, "parsed": parsed, "reply_text": reply_text, "messages": [{"type": "text", "text": reply_text}], "devices": result["devices"]}
 
     if intent == "home_control":
@@ -380,6 +412,33 @@ def handle_user_command(text: str, source_user_id: str = "") -> dict[str, Any]:
             default_weather_quick_replies(),
         )
         return {"intent": intent, "parsed": parsed, "reply_text": reply_text, "messages": [flex]}
+
+    if intent == "ai_chat":
+        chat_res = ai_service.chat_with_optional_web(
+            text,
+            user_id=source_user_id,
+            default_city=default_city,
+            force_web=bool(force_web or parsed.get("force_web")),
+        )
+        reply_text = chat_res["reply_text"]
+        msg = attach_quick_reply(
+            {"type": "text", "text": reply_text},
+            [
+                {"type": "action", "action": {"type": "message", "label": "🌤️ 今天天氣", "text": "今天天氣"}},
+                {"type": "action", "action": {"type": "message", "label": "🏠 我到家了", "text": "我到家了"}},
+                {"type": "action", "action": {"type": "message", "label": "⚙️ 我的設定", "text": "我的設定"}},
+                {"type": "action", "action": {"type": "message", "label": "📖 指令說明", "text": "說明"}},
+            ],
+        )
+        return {
+            "intent": "ai_chat",
+            "parsed": parsed,
+            "reply_text": reply_text,
+            "used_web": chat_res.get("used_web", False),
+            "sources": chat_res.get("sources", []),
+            "model": chat_res.get("model", ""),
+            "messages": [msg],
+        }
 
     help_text = build_help_text()
     msg = attach_quick_reply({"type": "text", "text": help_text}, onboarding_quick_replies())
@@ -562,20 +621,34 @@ def api_my_prefs() -> Any:
         if not sub:
             db.upsert_subscriber(uid)
             sub = db.get_subscriber(uid)
-        return jsonify({"ok": True, "subscriber": sub})
+        return jsonify({"ok": True, "subscriber": sub, "effective_home_prefs": db.get_effective_home_prefs(uid)})
 
     body = request.get_json(silent=True) or {}
     mt = str(body.get("morning_time", "")).strip() if "morning_time" in body else None
     city = normalize_city_name(body.get("city")) if body.get("city") else None
     station = str(body.get("station", "")).strip() if "station" in body else None
     alert_enabled = bool(body["alert_enabled"]) if "alert_enabled" in body else None
+    temp_th = _parse_optional_float(body, "temp_threshold", 16.0, 38.0)
+    pm25_th = _parse_optional_float(body, "pm25_threshold", 5.0, 200.0)
+    pop_th = _parse_optional_float(body, "pop_threshold", 10.0, 100.0)
+    home_auto_light = bool(body["home_auto_light"]) if "home_auto_light" in body else None
+    away_temp_th = _parse_optional_float(body, "away_temp_threshold", 0.0, 40.0)
     if mt is not None and mt.upper() != "OFF" and not (len(mt) == 5 and mt[2] == ":"):
         return jsonify({"ok": False, "error": "時間格式需為 HH:MM 或 OFF"}), 400
 
     updated = db.update_subscriber_prefs(
-        uid, morning_time=mt, city=city, station=station, alert_enabled=alert_enabled
+        uid,
+        morning_time=mt,
+        city=city,
+        station=station,
+        alert_enabled=alert_enabled,
+        temp_threshold=temp_th,
+        pm25_threshold=pm25_th,
+        pop_threshold=pop_th,
+        home_auto_light=home_auto_light,
+        away_temp_threshold=away_temp_th,
     )
-    return jsonify({"ok": True, "subscriber": updated})
+    return jsonify({"ok": True, "subscriber": updated, "effective_home_prefs": db.get_effective_home_prefs(uid)})
 
 
 @app.route("/api/my/events", methods=["GET", "POST"])
@@ -828,6 +901,8 @@ def api_delete_event(event_id: int) -> Any:
 @require_admin
 def api_admin_overview() -> Any:
     subs = db.list_subscribers(active_only=False)
+    for s in subs:
+        s["effective_home_prefs"] = db.get_effective_home_prefs(s["user_id"])
     name_map = {s["user_id"]: (s.get("display_name") or s["user_id"][:10]) for s in subs}
     events = db.list_events(include_notified=True)
     for ev in events:
@@ -866,6 +941,11 @@ def api_admin_update_subscriber(user_id: str) -> Any:
     display_name = str(body.get("display_name")).strip() if "display_name" in body else None
     active = bool(body["active"]) if "active" in body else None
     alert_enabled = bool(body["alert_enabled"]) if "alert_enabled" in body else None
+    temp_th = _parse_optional_float(body, "temp_threshold", 16.0, 38.0)
+    pm25_th = _parse_optional_float(body, "pm25_threshold", 5.0, 200.0)
+    pop_th = _parse_optional_float(body, "pop_threshold", 10.0, 100.0)
+    home_auto_light = bool(body["home_auto_light"]) if "home_auto_light" in body else None
+    away_temp_th = _parse_optional_float(body, "away_temp_threshold", 0.0, 40.0)
     send_confirm = bool(body.get("send_confirm", False))
 
     if mt is not None and mt.upper() != "OFF":
@@ -880,25 +960,34 @@ def api_admin_update_subscriber(user_id: str) -> Any:
         display_name=display_name,
         active=active,
         alert_enabled=alert_enabled,
+        temp_threshold=temp_th,
+        pm25_threshold=pm25_th,
+        pop_threshold=pop_th,
+        home_auto_light=home_auto_light,
+        away_temp_threshold=away_temp_th,
     )
     if not updated:
         return jsonify({"ok": False, "error": "找不到該好友"}), 404
 
+    hp = db.get_effective_home_prefs(user_id)
     confirm_result = None
     if send_confirm:
         mt_str = "已關閉" if str(updated["morning_time"]).upper() == "OFF" else f"每天 {updated['morning_time']}"
+        away_str = f"≥ {hp['away_temp_threshold']:g}°C 開冷氣" if hp["away_temp_threshold"] > 0 else "全部關閉"
         msg = (
             f"✅【管理員已確認您的個人設定】\n"
             f"👤 對象：{updated['display_name'] or '好友'}\n"
             f"📍 專屬縣市／測站：{updated['city']}（{updated.get('station') or '自動對應'}）\n"
             f"⏰ 早安晨報：{mt_str}\n"
+            f"🏠 到家門檻：冷氣 ≥ {hp['temp_threshold']:g}°C｜PM2.5 ≥ {hp['pm25_threshold']:g}｜降雨 ≥ {hp['pop_threshold']:g}%｜開燈：{'開' if hp['home_auto_light'] else '關'}\n"
+            f"🚪 出門規則：{away_str}\n"
             f"🚨 異常天氣警示：{'開啟' if updated.get('alert_enabled', 1) else '關閉'}\n"
             f"📌 推播狀態：{'啟用中' if updated['active'] else '已暫停'}"
         )
         ok, detail = line_service.push_text(user_id, msg, channel="admin_confirm")
         confirm_result = {"ok": ok, "detail": detail}
 
-    return jsonify({"ok": True, "subscriber": updated, "confirm": confirm_result})
+    return jsonify({"ok": True, "subscriber": updated, "effective_home_prefs": hp, "confirm": confirm_result})
 
 
 @app.route("/api/admin/subscribers/<user_id>/test-push", methods=["POST"])
@@ -1016,7 +1105,8 @@ def api_home_control() -> Any:
         return jsonify({"ok": True, **result})
 
     if mode == "home_leave":
-        result = home_service.activate_away_mode(user_id=uid)
+        weather = weather_service.get_weather_and_air(city=city, station=station)
+        result = home_service.activate_away_mode(user_id=uid, weather=weather)
         if notify_line:
             line_service.deliver_messages(
                 user_id,
@@ -1044,30 +1134,34 @@ def api_ai_parse() -> Any:
         return jsonify({"ok": False, "error": "請輸入測試句子"}), 400
 
     uid = verify_user_token(body.get("token") or request.args.get("token"))
+    force_web = bool(body.get("force_web", False))
     if uid:
-        result = handle_user_command(text, source_user_id=uid)
+        result = handle_user_command(text, source_user_id=uid, force_web=force_web)
     elif is_admin_authenticated():
-        result = handle_user_command(text)
+        result = handle_user_command(text, force_web=force_web)
     else:
-        # Public non-admin sandbox: allow weather/home preview, never read/write public calendar DB
+        # Public non-admin sandbox: allow weather/home/AI chat preview, never read/write public calendar DB
         settings = db.get_settings()
-        parsed = ai_service.parse_user_intent(text, default_city=settings.get("city", Config.DEFAULT_CITY))
-        if parsed.get("intent") in ("create_event", "update_event", "delete_event", "list_events", "set_my_prefs", "get_my_prefs"):
-            return jsonify(
-                {
-                    "ok": True,
-                    "intent": parsed.get("intent"),
-                    "parsed": parsed,
-                    "reply_text": "🔒 行事曆與個人設定為隱私資料，請直接在手機 LINE 輸入指令，或傳「我的設定」開啟您的專屬個人網頁操作喔！",
-                }
-            )
-        result = handle_user_command(text)
+        if not force_web:
+            parsed = ai_service.parse_user_intent(text, default_city=settings.get("city", Config.DEFAULT_CITY))
+            if parsed.get("intent") in ("create_event", "update_event", "delete_event", "list_events", "set_my_prefs", "get_my_prefs"):
+                return jsonify(
+                    {
+                        "ok": True,
+                        "intent": parsed.get("intent"),
+                        "parsed": parsed,
+                        "reply_text": "🔒 行事曆與個人設定為隱私資料，請直接在手機 LINE 輸入指令，或傳「我的設定」開啟您的專屬個人網頁操作喔！",
+                    }
+                )
+        result = handle_user_command(text, force_web=force_web)
     return jsonify(
         {
             "ok": True,
             "intent": result["intent"],
             "parsed": result.get("parsed"),
             "reply_text": result["reply_text"],
+            "used_web": result.get("used_web", False),
+            "sources": result.get("sources", []),
         }
     )
 

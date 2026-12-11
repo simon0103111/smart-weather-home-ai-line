@@ -88,6 +88,11 @@ class Database:
                     last_morning_sent_date TEXT NOT NULL DEFAULT '',
                     alert_enabled INTEGER NOT NULL DEFAULT 1,
                     last_alert_sent_date TEXT NOT NULL DEFAULT '',
+                    temp_threshold REAL DEFAULT NULL,
+                    pm25_threshold REAL DEFAULT NULL,
+                    pop_threshold REAL DEFAULT NULL,
+                    home_auto_light INTEGER NOT NULL DEFAULT 1,
+                    away_temp_threshold REAL NOT NULL DEFAULT 0,
                     active INTEGER NOT NULL DEFAULT 1,
                     first_seen_at TEXT NOT NULL,
                     last_seen_at TEXT NOT NULL
@@ -123,6 +128,16 @@ class Database:
                 conn.execute(
                     "ALTER TABLE subscribers ADD COLUMN last_alert_sent_date TEXT NOT NULL DEFAULT ''"
                 )
+            if "temp_threshold" not in sub_cols:
+                conn.execute("ALTER TABLE subscribers ADD COLUMN temp_threshold REAL DEFAULT NULL")
+            if "pm25_threshold" not in sub_cols:
+                conn.execute("ALTER TABLE subscribers ADD COLUMN pm25_threshold REAL DEFAULT NULL")
+            if "pop_threshold" not in sub_cols:
+                conn.execute("ALTER TABLE subscribers ADD COLUMN pop_threshold REAL DEFAULT NULL")
+            if "home_auto_light" not in sub_cols:
+                conn.execute("ALTER TABLE subscribers ADD COLUMN home_auto_light INTEGER NOT NULL DEFAULT 1")
+            if "away_temp_threshold" not in sub_cols:
+                conn.execute("ALTER TABLE subscribers ADD COLUMN away_temp_threshold REAL NOT NULL DEFAULT 0")
 
             if Config.LINE_USER_ID:
                 conn.execute(
@@ -527,6 +542,29 @@ class Database:
             cur = conn.execute("DELETE FROM subscribers WHERE user_id = ?", (uid,))
         return cur.rowcount > 0
 
+    def get_effective_home_prefs(self, user_id: str | None = None) -> dict[str, Any]:
+        """Resolve per-user home automation thresholds, falling back to global settings if unset."""
+        settings = self.get_settings()
+        def_temp = float(settings.get("temp_threshold", "28") or 28)
+        def_pm25 = float(settings.get("pm25_threshold", "35") or 35)
+        def_pop = float(settings.get("pop_threshold", "60") or 60)
+        sub = self.get_subscriber(user_id) if user_id else None
+        if not sub:
+            return {
+                "temp_threshold": def_temp,
+                "pm25_threshold": def_pm25,
+                "pop_threshold": def_pop,
+                "home_auto_light": True,
+                "away_temp_threshold": 0.0,
+            }
+        return {
+            "temp_threshold": float(sub["temp_threshold"]) if sub.get("temp_threshold") is not None else def_temp,
+            "pm25_threshold": float(sub["pm25_threshold"]) if sub.get("pm25_threshold") is not None else def_pm25,
+            "pop_threshold": float(sub["pop_threshold"]) if sub.get("pop_threshold") is not None else def_pop,
+            "home_auto_light": bool(sub.get("home_auto_light", 1)),
+            "away_temp_threshold": float(sub.get("away_temp_threshold") or 0.0),
+        }
+
     def update_subscriber_prefs(
         self,
         user_id: str,
@@ -538,6 +576,11 @@ class Database:
         last_alert_sent_date: str | None = None,
         display_name: str | None = None,
         active: bool | None = None,
+        temp_threshold: float | None = None,
+        pm25_threshold: float | None = None,
+        pop_threshold: float | None = None,
+        home_auto_light: bool | None = None,
+        away_temp_threshold: float | None = None,
     ) -> dict[str, Any] | None:
         uid = (user_id or "").strip()
         if not uid:
@@ -571,6 +614,21 @@ class Database:
         if active is not None:
             updates.append("active = ?")
             params.append(1 if active else 0)
+        if temp_threshold is not None:
+            updates.append("temp_threshold = ?")
+            params.append(float(temp_threshold))
+        if pm25_threshold is not None:
+            updates.append("pm25_threshold = ?")
+            params.append(float(pm25_threshold))
+        if pop_threshold is not None:
+            updates.append("pop_threshold = ?")
+            params.append(float(pop_threshold))
+        if home_auto_light is not None:
+            updates.append("home_auto_light = ?")
+            params.append(1 if home_auto_light else 0)
+        if away_temp_threshold is not None:
+            updates.append("away_temp_threshold = ?")
+            params.append(max(0.0, float(away_temp_threshold)))
 
         if not updates:
             return self.get_subscriber(uid)

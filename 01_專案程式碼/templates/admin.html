@@ -490,6 +490,7 @@
       } else {
         grid.innerHTML = subs.map((u) => {
           const uid = u.user_id;
+          const hp = u.effective_home_prefs || {};
           const evCount = countByUid[uid] || 0;
           const isOff = String(u.morning_time || "").toUpperCase() === "OFF";
           const tVal = isOff ? "07:00" : (u.morning_time || "06:00");
@@ -520,12 +521,29 @@
                   專屬早安晨報時間
                   <input type="time" id="time_${esc(uid)}" value="${esc(tVal)}" ${isOff ? "disabled" : ""} />
                 </label>
-                <label style="justify-content:center;">
-                  <span>開關選項</span>
+                <label>
+                  到家開冷氣溫度 (°C)
+                  <input type="number" min="16" max="38" step="0.5" id="tmp_${esc(uid)}" value="${esc(hp.temp_threshold ?? 28)}" />
+                </label>
+                <label>
+                  出門開冷氣 (°C, 0=全關)
+                  <input type="number" min="0" max="40" step="0.5" id="away_${esc(uid)}" value="${esc(hp.away_temp_threshold ?? 0)}" />
+                </label>
+                <label>
+                  到家清淨機 PM2.5
+                  <input type="number" min="5" max="200" id="pm_${esc(uid)}" value="${esc(hp.pm25_threshold ?? 35)}" />
+                </label>
+                <label>
+                  到家除濕機降雨 (%)
+                  <input type="number" min="10" max="100" id="pop_${esc(uid)}" value="${esc(hp.pop_threshold ?? 60)}" />
+                </label>
+                <label style="grid-column:1 / -1;">
+                  <span>個人開關選項</span>
                   <span style="margin-top:4px;font-weight:500;">
                     <input type="checkbox" id="off_${esc(uid)}" ${isOff ? "checked" : ""}
                       onchange="document.getElementById('time_${esc(uid)}').disabled = this.checked;" /> 關晨報
                     <input type="checkbox" id="alr_${esc(uid)}" ${u.alert_enabled !== 0 ? "checked" : ""} style="margin-left:8px;" /> 異常警報
+                    <input type="checkbox" id="lgt_${esc(uid)}" ${hp.home_auto_light !== false ? "checked" : ""} style="margin-left:8px;" /> 到家開燈
                   </span>
                 </label>
               </div>
@@ -688,14 +706,20 @@
         morning_time: document.getElementById(`off_${uid}`).checked ? "OFF" : document.getElementById(`time_${uid}`).value,
         alert_enabled: document.getElementById(`alr_${uid}`).checked,
         active: document.getElementById(`act_${uid}`).checked,
+        temp_threshold: document.getElementById(`tmp_${uid}`).value,
+        away_temp_threshold: document.getElementById(`away_${uid}`).value,
+        pm25_threshold: document.getElementById(`pm_${uid}`).value,
+        pop_threshold: document.getElementById(`pop_${uid}`).value,
+        home_auto_light: document.getElementById(`lgt_${uid}`).checked,
         send_confirm: sendConfirm,
       };
       const res = await api(`/api/admin/subscribers/${encodeURIComponent(uid)}`, {
         method: "POST",
         body: JSON.stringify(payload),
       });
+      const hp = res.effective_home_prefs || {};
       const extra = res.confirm ? `\nLINE 確認訊息：${res.confirm.ok ? "✅ 已送達給該好友！" : "⚠️ " + res.confirm.detail}` : "";
-      notify(`✅ 已更新【${res.subscriber.display_name || uid}】的個人設定（${res.subscriber.city} / ${res.subscriber.morning_time}）！${extra}`);
+      notify(`✅ 已更新【${res.subscriber.display_name || uid}】的個人設定（${res.subscriber.city} / ${res.subscriber.morning_time} / 到家冷氣≥${hp.temp_threshold ?? 28}°C）！${extra}`);
       await loadAdminAll();
     }
 

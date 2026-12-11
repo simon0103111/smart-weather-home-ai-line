@@ -288,13 +288,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnRunAiTest").addEventListener("click", async () => {
     const input = document.getElementById("aiTestInput").value.trim();
     if (!input) return;
+    const forceWeb = Boolean(document.getElementById("aiTestForceWeb")?.checked);
     const out = document.getElementById("aiTestOutput");
     out.hidden = false;
-    out.textContent = "⏳ 正在解析指令...";
+    out.textContent = forceWeb ? "🌐 正在即時連網查詢並整理回覆..." : "⏳ AI 思考與處理中...";
     try {
       const res = await apiJson("/api/ai/parse", {
         method: "POST",
-        body: JSON.stringify({ text: input }),
+        body: JSON.stringify({ text: input, force_web: forceWeb }),
       });
       out.textContent = `[意圖：${res.intent}｜解析器：${res.parsed?.parser || "-"}]\n\n${res.reply_text}`;
       await Promise.all([loadEvents(), loadHomeStatus()]);

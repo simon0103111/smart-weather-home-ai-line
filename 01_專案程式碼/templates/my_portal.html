@@ -127,6 +127,29 @@
             <input type="checkbox" id="myAlertEnabled" checked />
             <span>🚨 開啟即時異常警示（PM2.5 ≥ 54 或降雨 ≥ 70% 時主動提醒，每日最多 1 次）</span>
           </label>
+          <div class="full-span" style="margin-top:4px;padding-top:10px;border-top:1px dashed #cbd5e1;font-weight:800;color:#135d7f;font-size:0.9rem;">
+            🏠 我的專屬「到家／出門」家電自動門檻（不影響其他好友）
+          </div>
+          <label>
+            到家開冷氣溫度 (°C)
+            <input type="number" id="myTempTh" min="16" max="38" step="0.5" value="28" />
+          </label>
+          <label>
+            出門開冷氣溫度 (°C，填 0 = 全關)
+            <input type="number" id="myAwayTempTh" min="0" max="40" step="0.5" value="0" />
+          </label>
+          <label>
+            到家開清淨機 PM2.5 門檻
+            <input type="number" id="myPm25Th" min="5" max="200" step="1" value="35" />
+          </label>
+          <label>
+            到家開除濕機降雨門檻 (%)
+            <input type="number" id="myPopTh" min="10" max="100" step="1" value="60" />
+          </label>
+          <label class="full-span" style="flex-direction:row;align-items:center;gap:8px;">
+            <input type="checkbox" id="myAutoLight" checked />
+            <span>💡 到家／進門時自動開啟客廳電燈</span>
+          </label>
           <div class="full-span">
             <button type="submit" class="btn btn-teal">💾 儲存我的個人設定</button>
           </div>
@@ -134,12 +157,15 @@
 
         <hr class="divider" />
         <div class="card-head" style="margin-bottom:8px;">
-          <h3>🤖 我的個人 AI 口語指令區</h3>
+          <h3>🤖 我的個人 AI 助理（自由聊天・即時連網搜尋・指令控制）</h3>
         </div>
         <div class="inline-form">
-          <input type="text" id="myAiInput" placeholder="例：每天晚上10點提醒我吃藥 / 明天天氣如何" />
+          <input type="text" id="myAiInput" placeholder="例：上網查今天台灣新聞 / 2026連假 / 到家26度開冷氣 / 聊聊天" />
           <button class="btn btn-green" id="btnMyAiRun">送出</button>
         </div>
+        <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-size:0.82rem;color:#334155;">
+          <input type="checkbox" id="myAiForceWeb" /> 🌐 強制即時連網搜尋最新網路資訊（一般新聞／查詢也會自動觸發）
+        </label>
         <pre class="ai-reply-preview" id="myAiOutput" hidden></pre>
       </div>
 
@@ -202,6 +228,7 @@
     async function loadMyPrefs() {
       const res = await api("/api/my/prefs");
       const s = res.subscriber || {};
+      const hp = res.effective_home_prefs || {};
       document.getElementById("myCity").value = s.city || "高雄市";
       document.getElementById("myStation").value = s.station || "";
       const isOff = String(s.morning_time || "").toUpperCase() === "OFF";
@@ -209,6 +236,11 @@
       document.getElementById("myMorningTime").disabled = isOff;
       document.getElementById("myMorningTime").value = isOff ? "07:00" : (s.morning_time || "06:00");
       document.getElementById("myAlertEnabled").checked = s.alert_enabled !== 0;
+      document.getElementById("myTempTh").value = hp.temp_threshold ?? 28;
+      document.getElementById("myAwayTempTh").value = hp.away_temp_threshold ?? 0;
+      document.getElementById("myPm25Th").value = hp.pm25_threshold ?? 35;
+      document.getElementById("myPopTh").value = hp.pop_threshold ?? 60;
+      document.getElementById("myAutoLight").checked = hp.home_auto_light !== false;
     }
 
     async function loadMyWeather({ refresh = false, withAi = false } = {}) {
@@ -319,9 +351,14 @@
           station: document.getElementById("myStation").value,
           morning_time: isOff ? "OFF" : document.getElementById("myMorningTime").value,
           alert_enabled: document.getElementById("myAlertEnabled").checked,
+          temp_threshold: document.getElementById("myTempTh").value,
+          away_temp_threshold: document.getElementById("myAwayTempTh").value,
+          pm25_threshold: document.getElementById("myPm25Th").value,
+          pop_threshold: document.getElementById("myPopTh").value,
+          home_auto_light: document.getElementById("myAutoLight").checked,
         }),
       });
-      toast("✅ 您的個人專屬設定已儲存！正在更新您的氣象與測站資料...");
+      toast("✅ 您的個人推播與到家／出門家電門檻已儲存！");
       await Promise.all([loadMyWeather({ refresh: true }), loadMyHome()]);
     });
 
@@ -359,10 +396,11 @@
       const text = inp.value.trim();
       if (!text) return;
       const out = document.getElementById("myAiOutput");
+      const forceWeb = document.getElementById("myAiForceWeb").checked;
       out.hidden = false;
-      out.textContent = "⏳ AI 處理中...";
+      out.textContent = forceWeb ? "🌐 正在即時連網查詢並整理回覆..." : "⏳ AI 思考與處理中...";
       try {
-        const res = await api("/api/ai/parse", { method: "POST", body: JSON.stringify({ text }) });
+        const res = await api("/api/ai/parse", { method: "POST", body: JSON.stringify({ text, force_web: forceWeb }) });
         out.textContent = res.reply_text;
         inp.value = "";
         await Promise.all([loadMyEvents(), loadMyHome(), loadMyPrefs()]);

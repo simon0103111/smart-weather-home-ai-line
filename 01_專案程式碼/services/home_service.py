@@ -40,11 +40,12 @@ class HomeService:
     def activate_home_arrival_mode(
         self, weather: dict[str, Any], user_id: str | None = None
     ) -> dict[str, Any]:
-        """Turn on living light + weather-triggered appliances for user's room (or demo room)."""
-        settings = self.db.get_settings()
-        temp_th = float(settings.get("temp_threshold", "28") or 28)
-        pm25_th = float(settings.get("pm25_threshold", "35") or 35)
-        pop_th = float(settings.get("pop_threshold", "60") or 60)
+        """Turn on living light + weather-triggered appliances using each user's personal thresholds."""
+        prefs = self.db.get_effective_home_prefs(user_id=user_id)
+        temp_th = float(prefs["temp_threshold"])
+        pm25_th = float(prefs["pm25_threshold"])
+        pop_th = float(prefs["pop_threshold"])
+        auto_light = bool(prefs["home_auto_light"])
         mirror = self._should_mirror_demo(user_id)
 
         max_temp = float(weather.get("max_temp") or 0)
@@ -53,16 +54,22 @@ class HomeService:
 
         actions: list[str] = []
 
-        self.db.set_device_state(
-            "living_light", True, mode="home_arrival", user_id=user_id, mirror_to_demo=mirror
-        )
-        actions.append("💡 客廳電燈：已開啟（歡迎回家）")
+        if auto_light:
+            self.db.set_device_state(
+                "living_light", True, mode="home_arrival", user_id=user_id, mirror_to_demo=mirror
+            )
+            actions.append("💡 客廳電燈：已開啟（歡迎回家）")
+        else:
+            self.db.set_device_state(
+                "living_light", False, mode="home_arrival", user_id=user_id, mirror_to_demo=mirror
+            )
+            actions.append("💡 客廳電燈：維持關閉（已關閉到家自動開燈）")
 
         if max_temp >= temp_th:
             self.db.set_device_state(
                 "air_conditioner", True, mode="auto_weather", user_id=user_id, mirror_to_demo=mirror
             )
-            actions.append(f"❄️ 冷氣：已開啟（氣溫 {max_temp:.0f}°C ≥ {temp_th:.0f}°C）")
+            actions.append(f"❄️ 冷氣：已開啟（氣溫 {max_temp:.0f}°C ≥ 個人設定 {temp_th:g}°C）")
         else:
             self.db.set_device_state(
                 "air_conditioner", False, mode="auto_weather", user_id=user_id, mirror_to_demo=mirror
@@ -72,7 +79,7 @@ class HomeService:
             self.db.set_device_state(
                 "air_purifier", True, mode="auto_weather", user_id=user_id, mirror_to_demo=mirror
             )
-            actions.append(f"🌬️ 空氣清淨機：已開啟（PM2.5 {pm25:.0f} ≥ {pm25_th:.0f}）")
+            actions.append(f"🌬️ 空氣清淨機：已開啟（PM2.5 {pm25:.0f} ≥ 個人設定 {pm25_th:g}）")
         else:
             self.db.set_device_state(
                 "air_purifier", False, mode="auto_weather", user_id=user_id, mirror_to_demo=mirror
@@ -82,7 +89,7 @@ class HomeService:
             self.db.set_device_state(
                 "dehumidifier", True, mode="auto_weather", user_id=user_id, mirror_to_demo=mirror
             )
-            actions.append(f"💧 除濕機：已開啟（降雨機率 {pop:.0f}% ≥ {pop_th:.0f}%）")
+            actions.append(f"💧 除濕機：已開啟（降雨機率 {pop:.0f}% ≥ 個人設定 {pop_th:g}%）")
         else:
             self.db.set_device_state(
                 "dehumidifier", False, mode="auto_weather", user_id=user_id, mirror_to_demo=mirror
@@ -94,19 +101,43 @@ class HomeService:
         return {
             "summary": summary,
             "actions": actions,
+            "thresholds": prefs,
             "devices": self.db.list_devices(user_id=user_id),
         }
 
-    def activate_away_mode(self, user_id: str | None = None) -> dict[str, Any]:
+    def activate_away_mode(
+        self, user_id: str | None = None, weather: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         mirror = self._should_mirror_demo(user_id)
+        prefs = self.db.get_effective_home_prefs(user_id=user_id)
+        away_temp_th = float(prefs.get("away_temp_threshold") or 0.0)
+        max_temp = float((weather or {}).get("max_temp") or 0.0)
+        keep_ac = away_temp_th > 0 and weather is not None and max_temp >= away_temp_th
+
         for dev in self.db.list_devices(user_id=user_id):
-            self.db.set_device_state(
-                dev["device_id"], False, mode="away", user_id=user_id, mirror_to_demo=mirror
+            dev_id = dev["device_id"]
+            if dev_id == "air_conditioner" and keep_ac:
+                self.db.set_device_state(
+                    dev_id, True, mode="away_auto_temp", user_id=user_id, mirror_to_demo=mirror
+                )
+            else:
+                self.db.set_device_state(
+                    dev_id, False, mode="away", user_id=user_id, mirror_to_demo=mirror
+                )
+
+        if keep_ac:
+            summary = (
+                f"🚪 已啟動「離家模式」：客廳電燈、清淨機與除濕機已關閉；\n"
+                f"❄️ 冷氣維持開啟（氣溫 {max_temp:.0f}°C ≥ 個人出門自動開啟門檻 {away_temp_th:g}°C）。"
             )
-        summary = "🚪 已啟動「離家模式」：客廳電燈、冷氣、空氣清淨機與除濕機已全部關閉。"
-        self.db.add_log("home_mode", summary, "sent", target_id=user_id or "DEMO", detail="全部關閉")
+            detail = f"出門溫控開冷氣(≥{away_temp_th:g}°C)"
+        else:
+            summary = "🚪 已啟動「離家模式」：客廳電燈、冷氣、空氣清淨機與除濕機已全部關閉。"
+            detail = "全部關閉"
+        self.db.add_log("home_mode", summary, "sent", target_id=user_id or "DEMO", detail=detail)
         return {
             "summary": summary,
+            "thresholds": prefs,
             "devices": self.db.list_devices(user_id=user_id),
         }
 

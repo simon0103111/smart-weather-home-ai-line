@@ -17,6 +17,7 @@ import requests
 
 from config import BASE_DIR, Config, normalize_city_name, now_taipei
 from services.weather_service import build_rule_based_advice
+from services.web_search_service import WebSearchService, needs_web_search
 
 WEEKDAY_ZH = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 WEEKDAY_MAP = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
@@ -109,8 +110,10 @@ class AIService:
         self.primary_model = Config.AI_MODEL_NAME
         self.fallback_model = Config.AI_FALLBACK_MODEL
         self.timeout = Config.AI_TIMEOUT_SECONDS
-        # Per-user short-term multi-turn context (TTL: 5 minutes)
+        # Per-user short-term multi-turn context (TTL: 5 minutes) & free-chat history (TTL: 10 minutes)
         self._memory: dict[str, dict[str, Any]] = {}
+        self._chat_history: dict[str, dict[str, Any]] = {}
+        self.web_search = WebSearchService()
 
     def remember_context(self, user_id: str, **fields: Any) -> None:
         uid = (user_id or "default").strip() or "default"
@@ -236,7 +239,12 @@ class AIService:
         except Exception as exc:
             return None, str(exc)
 
-    def _chat(self, messages: list[dict[str, str]], temperature: float = 0.2) -> tuple[str | None, str]:
+    def _chat(
+        self,
+        messages: list[dict[str, str]],
+        temperature: float = 0.2,
+        timeout: float | None = None,
+    ) -> tuple[str | None, str]:
         """Call NKUST IAI Hub /v1/chat/completions with automatic fallback model."""
         if not self.api_key or not self.base_url:
             return None, "missing_key"
@@ -250,6 +258,7 @@ class AIService:
         if self.fallback_model and self.fallback_model != self.primary_model:
             models_to_try.append(self.fallback_model)
 
+        req_timeout = timeout if timeout is not None else self.timeout
         last_err = "unknown"
         for model_name in models_to_try:
             try:
@@ -261,7 +270,7 @@ class AIService:
                         "messages": messages,
                         "temperature": temperature,
                     },
-                    timeout=self.timeout,
+                    timeout=req_timeout,
                 )
                 resp.raise_for_status()
                 data = resp.json()
@@ -477,12 +486,73 @@ class AIService:
 
         return None
 
+    def _parse_personal_home_thresholds(self, msg: str) -> dict[str, Any] | None:
+        """Parse personal arrival/away temperature, PM2.5, rain%, and auto-light preferences."""
+        low = msg.lower()
+        # Away auto-AC temperature: "出門32度開冷氣", "離家30度開冷氣", "關閉出門開冷氣"
+        if any(k in msg for k in ("關閉出門開冷氣", "取消出門開冷氣", "關閉離家開冷氣", "出門不要開冷氣")):
+            return {"intent": "set_my_prefs", "away_temp_threshold": 0.0, "parser": "rule_exact"}
+
+        m_away_temp = re.search(
+            r"(?:出門|離家).*?(\d{2}(?:\.\d)?)\s*(?:度|°c|c).*?(?:冷氣|空調)?|(?:出門|離家)(?:自動)?(?:開)?(?:冷氣|空調)(?:溫度|門檻)?(?:設|改|調)?(?:為|成|到)?\s*(\d{2}(?:\.\d)?)\s*(?:度|°c|c)?",
+            low,
+        )
+        if m_away_temp:
+            val = float(m_away_temp.group(1) or m_away_temp.group(2))
+            if 16.0 <= val <= 40.0:
+                return {"intent": "set_my_prefs", "away_temp_threshold": val, "parser": "rule_exact"}
+
+        # Arrival auto-light toggle: "關閉到家開燈", "到家不要開燈", "開啟到家開燈"
+        if any(k in msg for k in ("關閉到家開燈", "到家不要開燈", "進門不要開燈", "關閉進門開燈")):
+            return {"intent": "set_my_prefs", "home_auto_light": False, "parser": "rule_exact"}
+        if any(k in msg for k in ("開啟到家開燈", "到家自動開燈", "開啟進門開燈")):
+            return {"intent": "set_my_prefs", "home_auto_light": True, "parser": "rule_exact"}
+
+        # Arrival auto-AC temperature: "到家26度開冷氣", "進門26度開冷氣", "冷氣26度自動開", "設定冷氣溫度27度"
+        m_temp = re.search(
+            r"(?:到家|進門|回家).*?(\d{2}(?:\.\d)?)\s*(?:度|°c|c).*?(?:冷氣|空調)|(?:冷氣|空調)(?:自動開|溫度|門檻)?(?:設|改|調|為|成|到)?\s*(\d{2}(?:\.\d)?)\s*(?:度|°c|c)?(?:自動開|開)?|(?:設定|改|調)(?:我的)?(?:冷氣|空調)(?:自動開啟)?(?:溫度|門檻)(?:為|成|到)?\s*(\d{2}(?:\.\d)?)",
+            low,
+        )
+        if m_temp and any(k in msg for k in ("冷氣", "空調")) and any(
+            k in msg for k in ("度", "溫度", "門檻", "自動", "到家", "進門", "回家", "設定", "改", "調")
+        ):
+            val = float(m_temp.group(1) or m_temp.group(2) or m_temp.group(3))
+            if 16.0 <= val <= 38.0:
+                return {"intent": "set_my_prefs", "temp_threshold": val, "parser": "rule_exact"}
+
+        # Arrival PM2.5 threshold: "PM2.5 30開清淨機", "清淨機門檻改30"
+        m_pm = re.search(
+            r"(?:pm2\.?5|清淨機|空氣清淨)(?:門檻|數值)?(?:設|改|調|超過|大於|>=|≥)?\s*(\d{1,3})\s*(?:開清淨機|自動開)?",
+            low,
+        )
+        if m_pm and any(k in msg for k in ("清淨", "門檻", "設定", "改", "自動")):
+            val = float(m_pm.group(1))
+            if 5.0 <= val <= 200.0:
+                return {"intent": "set_my_prefs", "pm25_threshold": val, "parser": "rule_exact"}
+
+        # Arrival rain% threshold: "降雨50%開除濕機", "除濕機門檻改50"
+        m_pop = re.search(
+            r"(?:降雨(?:機率)?|除濕機)(?:門檻)?(?:設|改|調|超過|大於|>=|≥)?\s*(\d{1,3})\s*%?\s*(?:開除濕機|自動開)?",
+            low,
+        )
+        if m_pop and any(k in msg for k in ("除濕", "門檻", "設定", "改", "自動")):
+            val = float(m_pop.group(1))
+            if 10.0 <= val <= 100.0:
+                return {"intent": "set_my_prefs", "pop_threshold": val, "parser": "rule_exact"}
+
+        return None
+
     def fallback_parse_intent(
         self, text: str, default_city: str, now_dt: datetime | None = None
     ) -> dict[str, Any]:
         """Deterministic rule parser used for instant commands and AI API fallback."""
         now_dt = now_dt or now_taipei()
         msg = (text or "").strip()
+
+        # Check personal arrival/away threshold settings BEFORE generic arrival/control commands
+        th_pref = self._parse_personal_home_thresholds(msg)
+        if th_pref:
+            return th_pref
 
         if any(k in msg for k in ("我到家", "到家了", "回家模式", "準備回家")):
             return {"intent": "home_arrive", "parser": "rule"}
@@ -537,10 +607,14 @@ class AIService:
                 "parser": "rule",
             }
 
-        if any(k in msg.lower() for k in ("help", "指令", "功能", "說明", "怎麼用", "你好", "哈囉")):
+        if any(k in msg.lower() for k in ("help", "指令", "功能", "說明", "怎麼用", "使用說明", "選單")):
             return {"intent": "help", "parser": "rule"}
 
-        return {"intent": "unknown", "raw": msg, "parser": "rule"}
+        web_needed, _ = needs_web_search(msg)
+        if web_needed:
+            return {"intent": "ai_chat", "force_web": True, "question": msg, "parser": "rule_chat"}
+
+        return {"intent": "ai_chat", "force_web": False, "question": msg, "parser": "rule_chat"}
 
     def parse_user_intent(
         self,
@@ -572,11 +646,14 @@ class AIService:
         rule_result = self.fallback_parse_intent(msg, effective_city, now_dt)
 
         # Fast-path unambiguous commands AND exact Python math schedules (100% immune to LLM arithmetic bugs!)
-        if msg in ("天氣", "今天天氣", "明天天氣", "PM2.5", "pm2.5", "我到家了", "我出門了", "行程", "指令", "說明"):
+        if msg in ("天氣", "今天天氣", "明天天氣", "PM2.5", "pm2.5", "我到家了", "我出門了", "行程", "指令", "說明", "使用說明"):
             return rule_result
         if rule_result.get("parser") == "rule_exact":
             return rule_result
-        if rule_result.get("intent") in ("home_arrive", "home_leave", "home_control", "list_events"):
+        if rule_result.get("intent") in ("home_arrive", "home_leave", "home_control", "list_events", "help"):
+            return rule_result
+        # Fast-path explicit web search requests ("上網查...", "查一下...", "幫我找...") directly to live web AI chat!
+        if rule_result.get("intent") == "ai_chat" and rule_result.get("force_web"):
             return rule_result
 
         weekday = WEEKDAY_ZH[now_dt.weekday()]
@@ -598,7 +675,8 @@ class AIService:
             '6. 離家模式：{"intent":"home_leave"}\n'
             '7. 控制單一家電：{"intent":"home_control","device":"living_light或air_conditioner或air_purifier或dehumidifier","action":"on或off"}\n'
             '8. 查看行程：{"intent":"list_events"}\n'
-            '9. 其他或求助：{"intent":"help"}'
+            '9. 一般自由聊天、日常問答、知識查詢、翻譯寫作或即時新聞/網路搜尋：{"intent":"ai_chat","force_web":false,"question":"原問題"}\n'
+            '10. 查詢本機器人操作指令或使用說明：{"intent":"help"}'
         )
 
         raw_reply, model_used = self._chat(
@@ -704,3 +782,94 @@ class AIService:
         if reply:
             return reply[:260], f"ai:{model_used}"
         return fallback_text, "rule_fallback"
+
+    def _get_chat_history(self, user_id: str, ttl_seconds: int = 600) -> list[dict[str, str]]:
+        uid = (user_id or "default").strip() or "default"
+        entry = self._chat_history.get(uid)
+        if not entry or (time.time() - float(entry.get("ts", 0))) > ttl_seconds:
+            return []
+        return list(entry.get("messages", []))[-6:]
+
+    def _append_chat_history(self, user_id: str, user_msg: str, assistant_msg: str) -> None:
+        uid = (user_id or "default").strip() or "default"
+        hist = self._get_chat_history(uid)
+        hist.append({"role": "user", "content": user_msg[:300]})
+        hist.append({"role": "assistant", "content": assistant_msg[:450]})
+        self._chat_history[uid] = {"ts": time.time(), "messages": hist[-6:]}
+
+    def chat_with_optional_web(
+        self,
+        text: str,
+        user_id: str = "",
+        default_city: str = "高雄市",
+        force_web: bool = False,
+    ) -> dict[str, Any]:
+        """General conversational AI reply with automatic live internet search grounding."""
+        msg = (text or "").strip()
+        now_dt = now_taipei()
+        weekday = WEEKDAY_ZH[now_dt.weekday()]
+        now_label = f"{now_dt.strftime('%Y-%m-%d %H:%M')} ({weekday})"
+
+        auto_web, clean_q = needs_web_search(msg)
+        should_search = bool(force_web or auto_web)
+        search_results: list[dict[str, str]] = []
+        if should_search:
+            search_results = self.web_search.search(clean_q or msg, max_results=4)
+
+        system_prompt = (
+            "你是「智慧生活小管家」AI 助理，個性親切、自然、條理清晰，一律使用繁體中文（台灣用語）回答。\n"
+            f"現在台灣時間是：{now_label}，使用者預設縣市：{default_city}。\n"
+            "回答原則：\n"
+            "1. 簡潔實用（適合手機 LINE 閱讀，建議 80～260 字以內，必要時條列重點）。\n"
+            "2. 若下方有提供『即時網路搜尋結果』，請務必優先根據搜尋結果整理回答，不要編造搜尋結果未出現的新聞或數據。\n"
+            "3. 若未提供搜尋結果且問題涉及最新即時資訊（如即時股價、剛發生的突發新聞），請誠實提醒可輸入「上網查＋關鍵字」讓我即時聯網查詢。"
+        )
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+        messages.extend(self._get_chat_history(user_id))
+
+        if search_results:
+            ctx_lines = [
+                f"[{idx + 1}] ({r['source']}) {r['title']}：{r['snippet']}"
+                for idx, r in enumerate(search_results)
+            ]
+            user_content = (
+                f"【即時網路搜尋結果】\n" + "\n".join(ctx_lines) + f"\n\n【使用者問題】\n{msg}"
+            )
+        else:
+            user_content = msg
+        messages.append({"role": "user", "content": user_content})
+
+        reply, model_used = self._chat(messages, temperature=0.5, timeout=max(14.0, float(self.timeout)))
+
+        if reply:
+            final_text = reply[:650]
+            if search_results:
+                src_lines = [f"• {r['title'][:42]}" for r in search_results[:3]]
+                final_text += "\n\n🌐 已即時連網參考：\n" + "\n".join(src_lines)
+            self._append_chat_history(user_id, msg, reply)
+            return {
+                "reply_text": final_text,
+                "used_web": bool(search_results),
+                "sources": search_results[:3],
+                "model": f"ai:{model_used}",
+            }
+
+        # Graceful fallback if school AI API times out
+        if search_results:
+            lines = [f"🌐 AI 忙碌中，先為您整理即時連網搜尋結果："]
+            for r in search_results[:3]:
+                lines.append(f"• 【{r['source']}】{r['title']}\n  {r['snippet'][:95]}")
+            return {
+                "reply_text": "\n".join(lines),
+                "used_web": True,
+                "sources": search_results[:3],
+                "model": "web_fallback",
+            }
+
+        return {
+            "reply_text": "🤖 嗨！我目前暫時連不上學校 AI 伺服器，稍後再試一次，或先輸入「今天天氣」、「行程」、「我到家了」、「上網查＋關鍵字」喔！",
+            "used_web": False,
+            "sources": [],
+            "model": "fallback",
+        }

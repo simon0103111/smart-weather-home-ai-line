@@ -249,6 +249,51 @@ class CoreModulesTest(unittest.TestCase):
         self.assertFalse(wokwi_off["light"])
         self.assertFalse(wokwi_off["ac"])
 
+    def test_per_user_home_thresholds_and_ai_web_chat(self) -> None:
+        home = HomeService(self.db)
+        self.db.upsert_subscriber("U_TEMP_A", display_name="A同學")
+        self.db.upsert_subscriber("U_TEMP_B", display_name="B同學")
+        # User A wants AC at 26°C (and away AC at 30°C); User B wants AC at 27°C (away all off)
+        self.db.update_subscriber_prefs("U_TEMP_A", temp_threshold=26.0, away_temp_threshold=30.0)
+        self.db.update_subscriber_prefs("U_TEMP_B", temp_threshold=27.0, away_temp_threshold=0.0)
+
+        mild_weather = {"city": "高雄市", "max_temp": 26.5, "min_temp": 23.0, "pm25": 20.0, "pop": 10.0}
+        home.activate_home_arrival_mode(mild_weather, user_id="U_TEMP_A")
+        home.activate_home_arrival_mode(mild_weather, user_id="U_TEMP_B")
+        self.assertTrue(home.get_wokwi_payload(mild_weather, user_id="U_TEMP_A")["ac"])
+        self.assertFalse(home.get_wokwi_payload(mild_weather, user_id="U_TEMP_B")["ac"])
+
+        hot_weather = {"city": "高雄市", "max_temp": 31.0, "min_temp": 26.0, "pm25": 20.0, "pop": 10.0}
+        home.activate_away_mode(user_id="U_TEMP_A", weather=hot_weather)
+        home.activate_away_mode(user_id="U_TEMP_B", weather=hot_weather)
+        self.assertTrue(home.get_wokwi_payload(hot_weather, user_id="U_TEMP_A")["ac"])
+        self.assertFalse(home.get_wokwi_payload(hot_weather, user_id="U_TEMP_A")["light"])
+        self.assertFalse(home.get_wokwi_payload(hot_weather, user_id="U_TEMP_B")["ac"])
+
+        # Natural language threshold & live web chat intent parsing
+        ai = _StubAIService()
+        p1 = ai.fallback_parse_intent("到家26度開冷氣", default_city="高雄市")
+        self.assertEqual(p1["intent"], "set_my_prefs")
+        self.assertEqual(p1["temp_threshold"], 26.0)
+
+        p2 = ai.fallback_parse_intent("出門32度開冷氣", default_city="高雄市")
+        self.assertEqual(p2["intent"], "set_my_prefs")
+        self.assertEqual(p2["away_temp_threshold"], 32.0)
+
+        p3 = ai.fallback_parse_intent("上網查 2026 台灣連假", default_city="高雄市")
+        self.assertEqual(p3["intent"], "ai_chat")
+        self.assertTrue(p3["force_web"])
+
+        # Grounded AI chat with stubbed web search & LLM
+        ai.web_search.search = lambda q, max_results=4: [
+            {"title": "2026 台灣行事曆 - 連假整理", "snippet": "2026 年共有多個連假", "url": "https://example.com", "source": "網路搜尋"}
+        ]
+        ai._chat = lambda messages, temperature=0.2, timeout=None: ("2026 年有多個國定連假可供安排旅遊。", "Furen-std")
+        chat_out = ai.chat_with_optional_web("上網查 2026 台灣連假", user_id="U_TEMP_A", force_web=True)
+        self.assertTrue(chat_out["used_web"])
+        self.assertIn("已即時連網參考", chat_out["reply_text"])
+        self.assertIn("2026 台灣行事曆", chat_out["reply_text"])
+
     def test_flex_message_and_scheduler_due_push(self) -> None:
         weather = _StubWeatherService().get_weather_and_air("高雄市")
         advice = build_rule_based_advice(weather)

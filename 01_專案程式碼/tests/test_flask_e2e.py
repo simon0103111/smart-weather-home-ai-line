@@ -253,6 +253,31 @@ class FlaskE2ETest(unittest.TestCase):
         a_after = self.client.get("/api/admin/subscribers/U_FRIEND_A/events", headers=ext_headers).get_json()["events"]
         self.assertEqual(a_after, [])
 
+        # Friend A updates own personal arrival/away temperature via /api/my/prefs
+        p_a = self.client.post(
+            f"/api/my/prefs?token={tok_a}",
+            json={"temp_threshold": 26, "away_temp_threshold": 31, "home_auto_light": False},
+        )
+        self.assertEqual(p_a.status_code, 200)
+        self.assertEqual(p_a.get_json()["effective_home_prefs"]["temp_threshold"], 26.0)
+        self.assertEqual(p_a.get_json()["effective_home_prefs"]["away_temp_threshold"], 31.0)
+        self.assertFalse(p_a.get_json()["effective_home_prefs"]["home_auto_light"])
+
+        # Admin can view all friends' thresholds in /api/admin/overview and modify Friend B's threshold
+        p_b = self.client.post(
+            "/api/admin/subscribers/U_FRIEND_B",
+            json={"temp_threshold": 27.5, "pm25_threshold": 30},
+            headers=ext_headers,
+        )
+        self.assertEqual(p_b.status_code, 200)
+        self.assertEqual(p_b.get_json()["effective_home_prefs"]["temp_threshold"], 27.5)
+        ov_subs = {
+            s["user_id"]: s["effective_home_prefs"]
+            for s in self.client.get("/api/admin/overview", headers=ext_headers).get_json()["subscribers"]
+        }
+        self.assertEqual(ov_subs["U_FRIEND_A"]["temp_threshold"], 26.0)
+        self.assertEqual(ov_subs["U_FRIEND_B"]["temp_threshold"], 27.5)
+
 
 if __name__ == "__main__":
     unittest.main()

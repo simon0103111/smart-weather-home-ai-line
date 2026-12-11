@@ -492,7 +492,7 @@
 
   <div class="cover-meta">
     <span>國立高雄科技大學 ｜ 網際網路設計實習期末專題</span>
-    <span>更新日期：2026-12-01（第 8 版）</span>
+    <span>更新日期：2026-12-11（第 9 版）</span>
   </div>
 </section>
 
@@ -933,21 +933,34 @@
 </div>
 
 <div class="flow-card">
-  <div class="flow-head"><span class="flow-num">7</span><span class="flow-title">一句「我到家了」智慧家居自動聯動（實景客廳 ＋ Wokwi ESP32）</span></div>
+  <div class="flow-head"><span class="flow-num">7</span><span class="flow-title">一句「我到家了／我出門了」個人化門檻聯動（每人可各自設溫度！）</span></div>
   <div class="step-chain">
-    <span class="sc-node">LINE 說「我到家了」</span><span class="sc-arr">→</span>
-    <span class="sc-node">讀該用戶即時氣溫/PM2.5/降雨</span><span class="sc-arr">→</span>
-    <span class="sc-node">自動判定 4 台家電開關</span><span class="sc-arr">→</span>
-    <span class="sc-node">寫入該用戶獨立房間 (user_devices)</span><span class="sc-arr">→</span>
+    <span class="sc-node">LINE 說「到家26度開冷氣」或在 /my 設定</span><span class="sc-arr">→</span>
+    <span class="sc-node">存入該好友個人門檻（A=26°C、B=27°C）</span><span class="sc-arr">→</span>
+    <span class="sc-node">喊「我到家了／我出門了」</span><span class="sc-arr">→</span>
+    <span class="sc-node">依個人門檻連動獨立房間 (user_devices)</span><span class="sc-arr">→</span>
     <span class="sc-node">實景動畫 /room ＋ Wokwi 同步</span>
   </div>
   <p style="margin-bottom:0;font-size:9pt;">
-    預設門檻（管理員可在網頁調整）：到家一律開<strong>電燈（GPIO2）</strong>；最高溫 <strong>≥ 28°C</strong> 開<strong>冷氣（GPIO4+伺服馬達）</strong>；<strong>PM2.5 ≥ 35</strong> 開<strong>清淨機（GPIO16）</strong>；<strong>降雨率 ≥ 60%</strong> 開<strong>除濕機（GPIO17）</strong>。喊「我出門了」一鍵全關！
+    每位好友都能在個人專頁 <code>/my</code> 或直接傳 LINE 自行設定專屬門檻（預設：到家開<strong>電燈 GPIO2</strong>、最高溫 <strong>≥ 28°C</strong> 開<strong>冷氣 GPIO4</strong>、<strong>PM2.5 ≥ 35</strong> 開<strong>清淨機 GPIO16</strong>、<strong>降雨 ≥ 60%</strong> 開<strong>除濕機 GPIO17</strong>、<strong>出門開冷氣門檻 0＝全部關閉</strong>，若設例如 <code>32°C</code> 則出門遇高溫仍維持開冷氣）；管理員也能在 <code>/admin</code> 查看並代改每個人的數值！
   </p>
 </div>
 
 <div class="flow-card">
-  <div class="flow-head"><span class="flow-num">8</span><span class="flow-title">多人隱私隔離 ＋ 個人加密專頁（<code>/my?token=...</code>）</span></div>
+  <div class="flow-head"><span class="flow-num">8</span><span class="flow-title">自由 AI 聊天 ＋ 幫本地學校 AI「即時連上網搜尋」（零金鑰 Grounding！）</span></div>
+  <div class="step-chain">
+    <span class="sc-node">LINE／網頁自由提問或說「上網查...」</span><span class="sc-arr">→</span>
+    <span class="sc-node">判斷是否需要最新網路資訊</span><span class="sc-arr">→</span>
+    <span class="sc-node">Ubuntu VM 即時抓 Google新聞 / 維基 / Bing RSS</span><span class="sc-arr">→</span>
+    <span class="sc-node">塞進 Prompt 交給 Furen-std 整理＋附來源</span>
+  </div>
+  <p style="margin-bottom:0;font-size:9pt;">
+    高科大 <code>Furen-std</code> 模型本身不能連網，但我們的 Ubuntu 虛擬機可以上網！<code>web_search_service.py</code> 會在偵測到新聞、連假、最新資訊或「上網查」時，先替 AI 抓最新網頁摘要再交給模型回答（並保留每人 10 分鐘多輪聊天記憶），全程走免費 LINE Reply API，不扣 200 則推播額度。
+  </p>
+</div>
+
+<div class="flow-card">
+  <div class="flow-head"><span class="flow-num">9</span><span class="flow-title">多人隱私隔離 ＋ 個人加密專頁（<code>/my?token=...</code>）</span></div>
   <div class="step-chain">
     <span class="sc-node">LINE 傳「我的設定」</span><span class="sc-arr">→</span>
     <span class="sc-node">itsdangerous 產生防偽簽章網址</span><span class="sc-arr">→</span>
@@ -960,7 +973,7 @@
 </div>
 
 <div class="flow-card">
-  <div class="flow-head"><span class="flow-num">9</span><span class="flow-title">管理員總控台（<code>/admin</code>）：好友個別行程管理 ＋ 官方 200 則額度監控</span></div>
+  <div class="flow-head"><span class="flow-num">10</span><span class="flow-title">管理員總控台（<code>/admin</code>）：好友個別行程管理 ＋ 官方 200 則額度監控</span></div>
   <div class="step-chain">
     <span class="sc-node">本機免密 / 外部密碼登入 /admin</span><span class="sc-arr">→</span>
     <span class="sc-node">看全體好友與代改晨報／發確認</span><span class="sc-arr">→</span>
@@ -1264,7 +1277,7 @@
 
 <div class="qa-card">
   <div class="qa-q">Q14：怎麼保證一直加新功能不會把原本正常的系統改壞？</div>
-  <div class="qa-a"><strong>建議回答：</strong>我們寫了 <strong>16 項自動化單元與端對端整合測試</strong>（<code>tests/test_core.py</code> 與 <code>test_flask_e2e.py</code>），涵蓋時間運算、重複排程、5 分鐘記憶、權限 401/403 隔離、管理員分戶行程增刪查與額度 API；而且測試強制使用暫存目錄的獨立資料庫，絕不汙染正式好友名單。</div>
+  <div class="qa-a"><strong>建議回答：</strong>我們寫了 <strong>17 項自動化單元與端對端整合測試</strong>（<code>tests/test_core.py</code> 與 <code>test_flask_e2e.py</code>），涵蓋時間運算、重複排程、5 分鐘記憶、個人家電門檻隔離、自由 AI 連網搜尋、權限 401/403 隔離、管理員分戶行程增刪查與額度 API；而且測試強制使用暫存目錄的獨立資料庫，絕不汙染正式好友名單。</div>
 </div>
 
 <div class="qa-card">
@@ -1275,6 +1288,7 @@
 <div class="callout callout-orange" style="margin-top:10px;">
   <div class="callout-title c-orange">📌 本手冊版本演進紀錄（持續與專案同步）</div>
   <ul style="margin-bottom:0;font-size:8.7pt;">
+    <li><strong>2026-12-11（第 9 版）</strong>：新增兩大實用升級：① <strong>自由 AI 對話 ＋ 即時連網搜尋（<code>services/web_search_service.py</code>）</strong>，讓原本不能連網的高科大 <code>Furen-std</code> 透過 Ubuntu VM 即時抓取 Google 台灣新聞 RSS、繁中維基百科與過濾 Bing RSS 回答最新問題並附來源（支援 10 分鐘多輪聊天記憶）；② <strong>每人獨立「到家／出門」家電自動門檻</strong>，好友 A／B 可在 <code>/my</code> 個人頁或 LINE 口語各自設定到家開冷氣溫度（如 26°C / 27°C）、PM2.5、降雨率、到家開燈與出門高溫開冷氣門檻，管理員亦可於 <code>/admin</code> 檢視與代改所有人數值；自動化測試擴增至 <strong>17 / 17 全過</strong>。</li>
     <li><strong>2026-12-01（第 8 版 — 零基礎組員＋上台報告大改版）</strong>：全面改寫為「完全新手也能秒懂」的白話完整版；新增第 2 章（徹底講懂虛擬機、665 MB OVA、黑畫面儀表板、Port 8080→80→8000、API/Webhook）、新增第 8 章（組員報告黃金 5 步心法、5 棒分工建議、10 頁簡報逐頁口語講稿）、口試攻略升級為 15 題，並同步更新正式期末簡報 PDF 與 PPTX。</li>
     <li><strong>2026-11-30（第 4～7 版）</strong>：本機轉發埠改為 <code>8080</code>（自動防撞）；支援任意磁碟（含 D 槽）登錄檔偵測 VirtualBox；<code>/admin</code> 新增好友個別行程表單獨檢視／新增／刪除（16/16 測試通過）；Ubuntu VM 登入帳號密碼設為 <code>simon/simon</code>，新增登入自動彩色狀態儀表板、4 個 Demo 短指令與《<code>Ubuntu虛擬機展示指令速查表.txt</code>》。</li>
     <li><strong>2026-11-29～30（初版～第 3 版）</strong>：確立「Ubuntu 虛擬機 ＋ 網頁與 API ＋ LINE 推播」三大必要支柱，完成 9 大公開升級、全站台灣即時時間顯示、隨身硬碟免安裝 Python 3.10 與私人 GitHub 安全控管。</li>
