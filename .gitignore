@@ -23,6 +23,7 @@
 *.sqlite3
 *.log
 00_點這裡一鍵啟動/目前公開網址_點我複製.txt
+05_行事曆與備忘錄連動測試/目前手機測試網址.txt
 
 # =====================================================================
 # Large Binaries, Virtual Environments & Offline Wheels (>100MB GitHub limit)

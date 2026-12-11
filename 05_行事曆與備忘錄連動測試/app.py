@@ -86,7 +86,7 @@ def _resolve_public_base_url() -> str:
     if ngrok_domain:
         return f"https://{ngrok_domain}"
     if TUNNEL_URL_FILE.is_file():
-        saved = TUNNEL_URL_FILE.read_text(encoding="utf-8").strip().rstrip("/")
+        saved = TUNNEL_URL_FILE.read_text(encoding="utf-8-sig").lstrip("\ufeff").strip().rstrip("/")
         if saved.startswith("https://"):
             return saved
     return request.url_root.rstrip("/")

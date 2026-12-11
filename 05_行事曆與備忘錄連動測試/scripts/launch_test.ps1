@@ -1,4 +1,6 @@
-﻿$OutputEncoding = [System.Text.Encoding]::UTF8
+﻿param([switch]$NoBrowser)
+
+$OutputEncoding = [System.Text.Encoding]::UTF8
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 chcp 65001 | Out-Null
 
@@ -121,38 +123,107 @@ if ($ngrokTok -and $ngrokDom) {
     }
 }
 
-if (-not $publicUrl) {
-    $cfExe = (Get-Command cloudflared -ErrorAction SilentlyContinue).Source
-    if (-not $cfExe) {
-        $candCf = Join-Path $ToolInstallDir "cloudflared.exe"
-        if (Test-Path $candCf) { $cfExe = $candCf }
-    }
-    if ($cfExe -and (Test-Path $cfExe)) {
-        Write-Host "  🌐 未設定 ngrok 固定網域，改用免費 cloudflared 臨時公開網址（立即可用 iPhone 實測！）..." -ForegroundColor Yellow
-        Remove-Item -Force $LogTunnel, (Join-Path $DataDir "test_tunnel_err.log") -ErrorAction SilentlyContinue
-        $tProc = Start-Process -FilePath $cfExe `
-            -ArgumentList @("tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:$port") `
-            -RedirectStandardOutput $LogTunnel `
-            -RedirectStandardError (Join-Path $DataDir "test_tunnel_err.log") `
-            -WindowStyle Hidden `
-            -PassThru
-        $tunnelPid = $tProc.Id
-        for ($i = 0; $i -lt 30; $i++) {
-            foreach ($lf in @($LogTunnel, (Join-Path $DataDir "test_tunnel_err.log"))) {
-                if (Test-Path $lf) {
-                    $raw = Get-Content $lf -Raw -ErrorAction SilentlyContinue
-                    if ($raw -match 'https://[a-z0-9\-]+\.trycloudflare\.com') {
-                        $publicUrl = $Matches[0]
-                        break
-                    }
+function Start-TunnelAndWait {
+    param(
+        [string]$FilePath,
+        [string[]]$ArgumentList,
+        [string]$UrlRegex,
+        [int]$MaxPolls = 24
+    )
+    $errLog = Join-Path $DataDir "test_tunnel_err.log"
+    Remove-Item -Force $LogTunnel, $errLog -ErrorAction SilentlyContinue
+    $proc = Start-Process -FilePath $FilePath `
+        -ArgumentList $ArgumentList `
+        -RedirectStandardOutput $LogTunnel `
+        -RedirectStandardError $errLog `
+        -WindowStyle Hidden `
+        -PassThru
+    $foundUrl = ""
+    for ($i = 0; $i -lt $MaxPolls; $i++) {
+        foreach ($lf in @($LogTunnel, $errLog)) {
+            if (Test-Path $lf) {
+                $raw = Get-Content $lf -Raw -ErrorAction SilentlyContinue
+                if ($raw -match $UrlRegex) {
+                    $foundUrl = $Matches[0].Trim()
+                    break
                 }
             }
-            if ($publicUrl) { break }
+        }
+        if ($foundUrl -or $proc.HasExited) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $foundUrl) {
+        if (-not $proc.HasExited) {
+            & taskkill /PID $proc.Id /T /F 2>$null | Out-Null
+        }
+        return @{ url = ""; pid = $null }
+    }
+    # Verify DNS & HTTPS edge routing returns 200 on /health before accepting this URL
+    $curlExe = (Get-Command curl.exe -ErrorAction SilentlyContinue).Source
+    $verified = $false
+    for ($hIdx = 0; $hIdx -lt 10; $hIdx++) {
+        if ($proc.HasExited) { break }
+        if ($curlExe) {
+            $body = & $curlExe -fsS -m 4 "$foundUrl/health" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $body -match '"status"\s*:\s*"ok"') {
+                $verified = $true
+                break
+            }
+        } else {
+            try {
+                $r = Invoke-RestMethod -Uri "$foundUrl/health" -TimeoutSec 4
+                if ($r.status -eq "ok") { $verified = $true; break }
+            } catch {}
+        }
+        Start-Sleep -Seconds 2
+    }
+    if (-not $verified) {
+        if (-not $proc.HasExited) {
+            & taskkill /PID $proc.Id /T /F 2>$null | Out-Null
+        }
+        return @{ url = ""; pid = $null }
+    }
+    return @{ url = $foundUrl; pid = $proc.Id }
+}
+
+if (-not $publicUrl) {
+    $candCf = Join-Path $ToolInstallDir "cloudflared.exe"
+    $cfExe = if (Test-Path $candCf) { $candCf } else { (Get-Command cloudflared -ErrorAction SilentlyContinue).Source }
+    if ($cfExe -and (Test-Path $cfExe)) {
+        Write-Host "  🌐 未設定 ngrok 固定網域，嘗試取得免費 cloudflared 臨時公開網址（立即可用 iPhone 實測）..." -ForegroundColor Yellow
+        $cfProfiles = @(
+            @("tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:$port"),
+            @("tunnel", "--no-autoupdate", "--url", "http://127.0.0.1:$port"),
+            @("tunnel", "--no-autoupdate", "--edge-ip-version", "4", "--protocol", "http2", "--url", "http://127.0.0.1:$port")
+        )
+        for ($tryIdx = 0; $tryIdx -lt $cfProfiles.Count; $tryIdx++) {
+            $res = Start-TunnelAndWait -FilePath $cfExe -ArgumentList $cfProfiles[$tryIdx] -UrlRegex 'https://[a-z0-9\-]+\.trycloudflare\.com' -MaxPolls 24
+            if ($res.url) {
+                $publicUrl = $res.url
+                $tunnelPid = $res.pid
+                break
+            }
+            Write-Host "     ↳ Cloudflare 第 $($tryIdx + 1) 次連線未取得網址，自動重試..." -ForegroundColor DarkYellow
             Start-Sleep -Seconds 1
         }
-        if ($publicUrl) {
-            Set-Content -Path $TunnelTxt -Value $publicUrl -Encoding UTF8
+    }
+    if (-not $publicUrl) {
+        $sshExe = (Get-Command ssh -ErrorAction SilentlyContinue).Source
+        if ($sshExe -and (Test-Path $sshExe)) {
+            Write-Host "  🔁 Cloudflare 臨時通道暫時忙碌，自動切換備援免費通道 (localhost.run)..." -ForegroundColor Yellow
+            $res = Start-TunnelAndWait `
+                -FilePath $sshExe `
+                -ArgumentList @("-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=NUL", "-o", "ServerAliveInterval=30", "-o", "ExitOnForwardFailure=yes", "-T", "-R", "80:127.0.0.1:$port", "nokey@localhost.run") `
+                -UrlRegex 'https://[a-z0-9\-\.]+\.lhr\.life' `
+                -MaxPolls 30
+            if ($res.url) {
+                $publicUrl = $res.url
+                $tunnelPid = $res.pid
+            }
         }
+    }
+    if ($publicUrl) {
+        [System.IO.File]::WriteAllText($TunnelTxt, $publicUrl, (New-Object System.Text.UTF8Encoding($false)))
     }
 }
 
@@ -163,7 +234,9 @@ if (-not $publicUrl) {
     public_url = $publicUrl
 } | ConvertTo-Json | Set-Content -Path $PidFile -Encoding UTF8
 
+$mobileLine = if ($publicUrl) { $publicUrl } else { "(未能取得公開網址，請確認網路連線或查看 data\test_tunnel_err.log)" }
 $redirectUri = if ($publicUrl) { "$publicUrl/auth/google/callback" } else { "http://127.0.0.1:$port/auth/google/callback" }
+$notesJsonLine = if ($publicUrl) { "$publicUrl/api/ios-notes.json" } else { "(需先取得公開 https:// 網址後才能給 iPhone 捷徑讀取)" }
 $summary = @"
 ========================================================================
   📅 行事曆與 iPhone 備忘錄連動測試站（上線中）
@@ -172,16 +245,18 @@ $summary = @"
    http://127.0.0.1:$port
 
 2. 手機 Safari 開啟（複製貼到手機 LINE 點開即可實測！）：
-   $publicUrl
+   $mobileLine
 
 3. Google Cloud OAuth 重新導向 URI（測試用）：
    $redirectUri
 
 4. iPhone 備忘錄捷徑專用 JSON 網址：
-   $publicUrl/api/ios-notes.json
+   $notesJsonLine
 ========================================================================
 "@
 [System.IO.File]::WriteAllText($UrlShareTxt, $summary, (New-Object System.Text.UTF8Encoding($true)))
 
 Write-Host "`n$summary" -ForegroundColor Green
-Start-Process "http://127.0.0.1:$port"
+if (-not $NoBrowser) {
+    Start-Process "http://127.0.0.1:$port"
+}
