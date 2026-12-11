@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>📅 iPhone / Google 行事曆與備忘錄連動測試</title>
+  <style>
+    :root {
+      --bg: #f1f6fa;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --muted: #475569;
+      --teal: #135d7f;
+      --green: #059669;
+      --orange: #e86f2c;
+      --blue: #2563eb;
+      --border: #dbe4ec;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      padding-bottom: 40px;
+    }
+    header {
+      background: linear-gradient(135deg, #0d2b3e 0%, #135d7f 100%);
+      color: #fff;
+      padding: 18px 16px;
+      margin-bottom: 14px;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 12px;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 800; margin-bottom: 4px; }
+    header p { font-size: 0.86rem; color: #bae6fd; }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: rgba(255,255,255,0.16);
+      color: #fff;
+    }
+    .pill.ok { background: #10b981; }
+    .pill.warn { background: #f59e0b; color: #1e293b; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 15px 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+    }
+    .card h2 {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--teal);
+      margin-bottom: 8px;
+    }
+    .notice {
+      background: #ecfdf5;
+      border: 1.5px solid #6ee7b7;
+      color: #065f46;
+      padding: 10px 13px;
+      border-radius: 10px;
+      margin-bottom: 12px;
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+    .choice-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 10px;
+      margin: 10px 0 12px 0;
+    }
+    .choice-box {
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      background: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      justify-content: space-between;
+    }
+    .choice-box.highlight {
+      border-color: #38bdf8;
+      background: #f0f9ff;
+    }
+    .choice-box label.check-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 800;
+      font-size: 0.96rem;
+      cursor: pointer;
+    }
+    .choice-box input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--teal);
+    }
+    .muted { font-size: 0.82rem; color: var(--muted); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      min-height: 44px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      color: #fff;
+      background: var(--teal);
+      width: 100%;
+    }
+    .btn-green { background: var(--green); }
+    .btn-orange { background: var(--orange); }
+    .btn-blue { background: var(--blue); }
+    .btn-dark { background: #1e293b; }
+    .btn-outline {
+      background: #ffffff;
+      color: var(--teal);
+      border: 1.5px solid var(--teal);
+    }
+    .btn-sm { min-height: 36px; padding: 6px 10px; font-size: 0.82rem; width: auto; }
+
+    .ev-item {
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+      background: #fbfdff;
+    }
+    .ev-item input[type="checkbox"] {
+      margin-top: 4px;
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+    .ev-body { flex: 1; min-width: 0; }
+    .ev-title { font-weight: 800; font-size: 0.95rem; }
+    .ev-meta { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .tag {
+      display: inline-block;
+      background: #e0f2fe;
+      color: #0369a1;
+      padding: 1px 7px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-left: 4px;
+    }
+
+    .form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    input, select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 16px;
+      background: #fff;
+    }
+    pre.log {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 10px;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin-top: 10px;
+    }
+    .url-box {
+      background: #f1f5f9;
+      border: 1px dashed #94a3b8;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-family: Consolas, monospace;
+      font-size: 0.76rem;
+      word-break: break-all;
+      margin: 6px 0;
+    }
+    @media (max-width: 640px) {
+      .form-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>📅 手機行事曆 ＋ iPhone 備忘錄連動測試站</h1>
+      <p>獨立沙盒測試環境（不影響主專題）：用 5 筆測試行程實測授權與匯入 Apple iPhone 與 Google 日曆</p>
+      <div class="pills">
+        <span class="pill {{ 'ok' if device.is_ios else '' }}">偵測裝置：{{ device.label }}</span>
+        <span class="pill {{ 'ok' if google_connected else 'warn' }}">
+          Google 日曆：{{ google_email if google_connected else '尚未授權登入' }}
+        </span>
+        <span class="pill">Apple .ics：免密碼即插即用</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    {% if auth_notice %}
+    <div class="notice">{{ auth_notice }}</div>
+    {% endif %}
+
+    <div class="notice" id="actionToast" hidden></div>
+
+    <!-- Step 1: User chooses Apple / Google / Both / Notes -->
+    <section class="card">
+      <h2>步驟 1｜選擇您要同步的手機目標（可單選或全部都要！）</h2>
+      <p class="muted">
+        網頁無法私自偷讀您手機安裝了哪款行事曆 App，請依習慣直接勾選下方目標（若您的 iPhone「設定 → 行事曆」已綁定 Google 帳號，只同步 Google 日曆也會同步出現在蘋果行事曆！）：
+      </p>
+
+      <div class="choice-grid">
+        <!-- Apple iPhone Calendar -->
+        <div class="choice-box {{ 'highlight' if device.is_ios else '' }}">
+          <div>
+            <label class="check-head">
+              <input type="checkbox" id="chkApple" checked />
+              <span>🍎 iPhone 內建行事曆</span>
+            </label>
+            <p class="muted" style="margin-top:5px;">
+              <strong>完全免密碼、免申請！</strong>用 iPhone Safari 點下去會直接跳出「加入全部 5 個事件」進系統行事曆，也可點訂閱讓之後改動自動同步。
+            </p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button type="button" class="btn btn-dark" onclick="importAppleIcs()">📲 一鍵匯入至 iPhone 行事曆 (.ics)</button>
+            <a class="btn btn-outline btn-sm" style="width:100%;" href="{{ webcal_url }}">🔄 長期自動訂閱 (webcal://)</a>
+          </div>
+        </div>
+
+        <!-- Google Calendar OAuth2 -->
+        <div class="choice-box">
+          <div>
+            <label class="check-head">
+              <input type="checkbox" id="chkGoogle" {{ 'checked' if google_connected else '' }} />
+              <span>📆 Google 日曆（OAuth2 自動寫入）</span>
+            </label>
+            <p class="muted" style="margin-top:5px;">
+              {% if not google_configured %}
+                ⚠️ 尚未在 <code>.env</code> 填入開發者 Google Client ID／Secret（不需付費，只需申請一次；下方仍有免授權快速測試連結可用）。
+              {% elif not google_connected %}
+                已設定開發者憑證！好友只需點下方按鈕同意 Google 授權，系統就會自動把 5 筆行程插進他的 Google 日曆。
+              {% else %}
+                ✅ 已授權帳號：<strong>{{ google_email }}</strong>，可隨時一鍵批量寫入勾選行程！
+              {% endif %}
+            </p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            {% if not google_connected %}
+              <a class="btn btn-blue" href="/auth/google">🔐 Google 帳號授權登入</a>
+            {% else %}
+              <button type="button" class="btn btn-blue" onclick="syncToGoogle()">🚀 一鍵自動寫入 Google 日曆</button>
+              <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="logoutGoogle()">切換其他 Google 帳號</button>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Apple Notes / Reminders Shortcut -->
+        <div class="choice-box">
+          <div>
+            <label class="check-head">
+              <input type="checkbox" id="chkNotes" />
+              <span>📝 iPhone 備忘錄／提醒事項</span>
+            </label>
+            <p class="muted" style="margin-top:5px;">
+              Apple 不允許網頁直接寫入「備忘錄」，需搭配 iPhone 內建免費 <strong>「捷徑 App」</strong> 點一下抓這串 JSON 即可自動建成備忘錄！
+            </p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button type="button" class="btn btn-orange" onclick="copyShortcutUrl()">📋 複製 iPhone 捷徑專用網址</button>
+            <a class="btn btn-outline btn-sm" style="width:100%;" href="/api/ios-notes.json" target="_blank">👀 預覽吐出的 JSON 資料</a>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-green" onclick="runSelectedTargets()">
+        ⚡ 執行我上方勾選的全部同步目標
+      </button>
+      <pre class="log" id="syncResultLog" hidden></pre>
+    </section>
+
+    <!-- Step 2: 5 Sample Events Checklist -->
+    <section class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+        <h2>步驟 2｜目前 5 筆測試假設行程（可勾選、新增或刪除）</h2>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleAll(true)">全選</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="resetEvents()">↻ 重置回預設 5 筆</button>
+        </div>
+      </div>
+
+      <div id="eventsList">
+        {% for ev in events %}
+        <div class="ev-item">
+          <input type="checkbox" class="ev-chk" value="{{ ev.id }}" checked />
+          <div class="ev-body">
+            <div class="ev-title">
+              {{ ev.title }}
+              {% if ev.repeat_rule == 'daily' %}<span class="tag">🔁 每天重複</span>{% endif %}
+              {% if ev.repeat_rule == 'weekly' %}<span class="tag">🔁 每週重複</span>{% endif %}
+            </div>
+            <div class="ev-meta">🕒 {{ ev.start_at }}（{{ ev.duration_minutes }} 分）｜📍 {{ ev.location or '未填地點' }}</div>
+            <div class="ev-meta">{{ ev.description }}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <a class="btn btn-outline btn-sm" href="/api/calendar.ics?ids={{ ev.id }}">🍎 單筆加 iPhone</a>
+              <a class="btn btn-outline btn-sm" target="_blank" href="https://calendar.google.com/calendar/render?action=TEMPLATE&text={{ ev.title | urlencode }}">📆 免授權單筆加 Google</a>
+              <button type="button" class="btn btn-sm" style="background:#dc2626;" onclick="deleteEvent({{ ev.id }})">🗑️ 刪除</button>
+            </div>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+
+      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;" />
+      <h3 style="font-size:0.95rem;color:var(--teal);margin-bottom:4px;">➕ 自行加一筆新測試行程</h3>
+      <form id="addEventForm">
+        <div class="form-row">
+          <input type="text" id="newTitle" placeholder="行程名稱，例如：帶學生證" required />
+          <input type="datetime-local" id="newStart" required />
+          <input type="text" id="newLoc" placeholder="地點（選填），例如：高科大" />
+          <select id="newRepeat">
+            <option value="">僅一次</option>
+            <option value="daily">🔁 每天重複</option>
+            <option value="weekly">🔁 每週重複</option>
+          </select>
+        </div>
+        <button type="submit" class="btn btn-teal" style="margin-top:8px;">➕ 加入測試清單</button>
+      </form>
+    </section>
+
+    <!-- Step 3: URLs & iPhone Setup Info -->
+    <section class="card">
+      <h2>步驟 3｜手機測試連線與 Google OAuth 設定資訊</h2>
+      <p class="muted">目前公開網址（可直接傳到手機 LINE 用 Safari 打開實測）：</p>
+      <div class="url-box" id="pubUrlBox">{{ public_base }}</div>
+      <p class="muted" style="margin-top:8px;">Google Cloud OAuth「已授權的重新導向 URI」請填入這一行：</p>
+      <div class="url-box" id="redirectUriBox">{{ oauth_redirect_uri }}</div>
+      <p class="muted" style="margin-top:8px;">iPhone 捷徑「取得 URL 內容」請貼這一行（自動寫入 iPhone 備忘錄／提醒事項）：</p>
+      <div class="url-box" id="shortcutUrlBox">{{ shortcut_json_url }}</div>
+    </section>
+  </main>
+
+  <script>
+    function showToast(msg) {
+      const box = document.getElementById("actionToast");
+      box.hidden = false;
+      box.textContent = msg;
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    function appendLog(msg) {
+      const box = document.getElementById("syncResultLog");
+      box.hidden = false;
+      box.textContent = (box.textContent ? box.textContent + "\n" : "") + msg;
+    }
+    function selectedEventIds() {
+      return Array.from(document.querySelectorAll(".ev-chk:checked")).map((c) => c.value);
+    }
+    function toggleAll(flag) {
+      document.querySelectorAll(".ev-chk").forEach((c) => (c.checked = flag));
+    }
+
+    function importAppleIcs() {
+      const ids = selectedEventIds();
+      if (!ids.length) { showToast("⚠️ 請至少勾選 1 筆行程！"); return; }
+      const url = `/api/calendar.ics?ids=${encodeURIComponent(ids.join(","))}`;
+      appendLog(`🍎 已觸發 Apple iPhone 行事曆匯入（${ids.length} 筆）：若在 iPhone Safari 會直接跳出「加入全部」！`);
+      window.location.href = url;
+    }
+
+    async function syncToGoogle() {
+      const ids = selectedEventIds();
+      if (!ids.length) { showToast("⚠️ 請至少勾選 1 筆行程！"); return; }
+      appendLog("⏳ 正在透過 Google Calendar API 寫入行程...");
+      const resp = await fetch("/api/sync/google", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await resp.json();
+      if (resp.status === 401 && data.need_auth) {
+        appendLog("🔐 尚未授權 Google，即將跳轉至 Google 登入同意畫面...");
+        window.location.href = "/auth/google";
+        return;
+      }
+      if (!resp.ok) {
+        appendLog(`⚠️ Google 寫入失敗：${data.error || "未知錯誤"}`);
+        showToast(`⚠️ ${data.error || "Google 寫入失敗"}`);
+        return;
+      }
+      const lines = [
+        `✅ 成功寫入 ${data.created_count} / ${data.total} 筆行程至 Google 日曆 (${data.email || "已授權帳號"})！`,
+        ...(data.results || []).map((r) =>
+          r.ok ? `  • ✔ ${r.title}（已建立）` : `  • ✖ ${r.title}（失敗：${r.error}）`
+        ),
+      ];
+      appendLog(lines.join("\n"));
+      showToast(`✅ 成功同步 ${data.created_count} 筆行程到 Google 日曆！`);
+    }
+
+    async function copyShortcutUrl() {
+      const url = document.getElementById("shortcutUrlBox").textContent.trim();
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast("📋 已複製 iPhone 備忘錄捷徑網址！");
+      } catch {
+        prompt("請全選複製下方的 iPhone 捷徑網址：", url);
+      }
+    }
+
+    async function runSelectedTargets() {
+      document.getElementById("syncResultLog").textContent = "";
+      const wantGoogle = document.getElementById("chkGoogle").checked;
+      const wantApple = document.getElementById("chkApple").checked;
+      const wantNotes = document.getElementById("chkNotes").checked;
+      if (!wantGoogle && !wantApple && !wantNotes) {
+        showToast("⚠️ 請至少勾選一個目標（Apple 行事曆、Google 日曆或備忘錄）！");
+        return;
+      }
+      if (wantGoogle) {
+        await syncToGoogle();
+      }
+      if (wantNotes) {
+        await copyShortcutUrl();
+        appendLog("📝 已複製備忘錄捷徑端點，請在 iPhone「捷徑 App」點一下執行同步至備忘錄。");
+      }
+      if (wantApple) {
+        importAppleIcs();
+      }
+    }
+
+    async function logoutGoogle() {
+      await fetch("/auth/google/logout", { method: "POST" });
+      location.reload();
+    }
+
+    async function resetEvents() {
+      await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "reset" }),
+      });
+      location.reload();
+    }
+
+    async function deleteEvent(id) {
+      await fetch(`/api/events/${id}`, { method: "DELETE" });
+      location.reload();
+    }
+
+    document.getElementById("addEventForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const resp = await fetch("/api/events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: document.getElementById("newTitle").value.trim(),
+          start_at: document.getElementById("newStart").value,
+          location: document.getElementById("newLoc").value.trim(),
+          repeat_rule: document.getElementById("newRepeat").value,
+        }),
+      });
+      if (resp.ok) location.reload();
+    });
+
+    const d = new Date(Date.now() + 60 * 60000);
+    d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+    document.getElementById("newStart").value = d.toISOString().slice(0, 16);
+  </script>
+</body>
+</html>

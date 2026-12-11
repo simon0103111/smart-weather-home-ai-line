@@ -14,6 +14,9 @@
 # Runtime Data, Personal SQLite DB & Transient Logs
 # =====================================================================
 01_專案程式碼/data/
+05_行事曆與備忘錄連動測試/data/
+05_行事曆與備忘錄連動測試/.env
+05_行事曆與備忘錄連動測試/tests/__pycache__/
 *.db
 *.db-journal
 *.sqlite
