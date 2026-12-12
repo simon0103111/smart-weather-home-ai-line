@@ -61,5 +61,9 @@ fi
 if [ -f "${SCRIPT_DIR}/smart-home-profile.sh" ]; then
   install -m 0644 "${SCRIPT_DIR}/smart-home-profile.sh" /etc/profile.d/99-smart-home-demo.sh
 fi
+if [ -d /etc/default/grub.d ]; then
+  echo 'GRUB_CMDLINE_LINUX_DEFAULT="${GRUB_CMDLINE_LINUX_DEFAULT} tsc=unstable clocksource=acpi_pm"' > /etc/default/grub.d/99-smart-home-clock.cfg
+  update-grub >/dev/null 2>&1 || true
+fi
 
 echo "=== ✅ Ubuntu VM 全自動部署完成！ ==="

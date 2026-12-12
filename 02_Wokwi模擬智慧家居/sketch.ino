@@ -122,6 +122,7 @@ void pollServer() {
     return;
   }
 
+  http.addHeader("ngrok-skip-browser-warning", "true");
   int httpCode = http.GET();
   if (httpCode == HTTP_CODE_OK) {
     String payload = http.getString();

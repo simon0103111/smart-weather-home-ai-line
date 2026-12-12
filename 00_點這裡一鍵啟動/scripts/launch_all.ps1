@@ -37,6 +37,33 @@ function Get-FreeTcpPort {
     return 18088
 }
 
+function Set-VmHypervisorCompat {
+    param(
+        [string]$VBoxExe,
+        [string]$Name
+    )
+    $hvActive = $false
+    try {
+        if ((Get-CimInstance Win32_ComputerSystem -ErrorAction SilentlyContinue).HypervisorPresent) {
+            $hvActive = $true
+        }
+    } catch {}
+    if (-not $hvActive) {
+        try {
+            $hvci = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity" -ErrorAction SilentlyContinue
+            if ($hvci -and $hvci.Enabled -eq 1) { $hvActive = $true }
+        } catch {}
+    }
+
+    if ($hvActive) {
+        Write-Host "      ↳ 偵測到 Windows 核心隔離／Hyper-V 啟用中，套用 VirtualBox NEM 穩定相容設定 (1 vCPU + Hyper-V)..." -ForegroundColor Yellow
+        & $VBoxExe modifyvm "$Name" --cpus 1 --paravirtprovider hyperv --x2apic off --largepages off --hpet on 2>$null | Out-Null
+        & $VBoxExe modifyvm "$Name" --apic on 2>$null | Out-Null
+    } else {
+        & $VBoxExe modifyvm "$Name" --cpus 2 --paravirtprovider default --apic on --x2apic on --largepages on --hpet off 2>$null | Out-Null
+    }
+}
+
 New-Item -ItemType Directory -Force $DataDir, $InstallDir, $VmBaseDir | Out-Null
 
 Write-Host "========================================================================" -ForegroundColor Cyan
@@ -116,7 +143,17 @@ Write-Host "      ✅ VirtualBox 已就緒：$VBoxManage" -ForegroundColor Green
 # [2/5] Ensure SmartWeatherHome-VM exists on portable drive (auto-import OVA if first time)
 # ------------------------------------------------------------------------
 Write-Host "[2/5] 檢查 Ubuntu 22.04 Server 虛擬機 ($VmName)..." -ForegroundColor Yellow
-$bridgedIf = (& $VBoxManage list bridgedifs 2>$null | Select-String "^Name:\s+(.+)$" | ForEach-Object { $_.Matches[0].Groups[1].Value.Trim() } | Select-Object -First 1)
+$bridgedIf = $null
+$curIfName = $null
+foreach ($line in (& $VBoxManage list bridgedifs 2>$null)) {
+    if ($line -match '^Name:\s+(.+)$') {
+        $curIfName = $Matches[1].Trim()
+        if (-not $bridgedIf) { $bridgedIf = $curIfName }
+    } elseif ($line -match '^Status:\s+Up' -and $curIfName) {
+        $bridgedIf = $curIfName
+        break
+    }
+}
 $isFirstBoot = $false
 
 if (Test-Path $VboxFile) {
@@ -137,8 +174,15 @@ if (Test-Path $VboxFile) {
         & $VBoxManage modifyvm "$VmName" --natpf1 delete "web_http" 2>$null
         & $VBoxManage modifyvm "$VmName" --natpf1 "web_http,tcp,127.0.0.1,$VmWebPort,,80" 2>$null
         if ($bridgedIf) {
-            & $VBoxManage modifyvm "$VmName" --bridgeadapter2 "$bridgedIf" 2>$null
+            & $VBoxManage modifyvm "$VmName" --nic2 bridged --bridgeadapter2 "$bridgedIf" 2>$null
         }
+        if (Test-Path $SeedIso) {
+            $vmInfoPre = (& $VBoxManage showvminfo "$VmName" --machinereadable 2>$null) -join "`n"
+            $ctlName = "IDE"
+            if ($vmInfoPre -match 'storagecontrollername0="([^"]+)"') { $ctlName = $Matches[1] }
+            & $VBoxManage storageattach "$VmName" --storagectl "$ctlName" --port 1 --device 0 --type dvddrive --medium "$SeedIso" 2>$null
+        }
+        Set-VmHypervisorCompat -VBoxExe $VBoxManage -Name $VmName
     }
     $VmLocalUrl = "http://127.0.0.1:$VmWebPort"
     Write-Host "      ✅ 已找到隨身硬碟裡的 Ubuntu 虛擬機！（本機埠號：$VmWebPort -> VM:80）" -ForegroundColor Green
@@ -173,7 +217,7 @@ if (Test-Path $VboxFile) {
 
     if (Test-Path $SeedIso) {
         Write-Host "      ↳ 掛載自動裝機光碟 seed.iso（首次開機自動安裝 nginx / Flask / ffmpeg / cloudflared）..." -ForegroundColor Yellow
-        $vmInfo = & $VBoxManage showvminfo "$VmName" --machinereadable
+        $vmInfo = (& $VBoxManage showvminfo "$VmName" --machinereadable) -join "`n"
         $ctlName = "IDE"
         if ($vmInfo -match 'storagecontrollername0="([^"]+)"') { $ctlName = $Matches[1] }
         & $VBoxManage storageattach "$VmName" --storagectl "$ctlName" --port 1 --device 0 --type dvddrive --medium "$SeedIso" 2>$null
@@ -182,6 +226,7 @@ if (Test-Path $VboxFile) {
             & $VBoxManage storageattach "$VmName" --storagectl "CloudInitIDE" --port 0 --device 0 --type dvddrive --medium "$SeedIso"
         }
     }
+    Set-VmHypervisorCompat -VBoxExe $VBoxManage -Name $VmName
     Write-Host "      ✅ Ubuntu 22.04 Server 虛擬機已建立完成！" -ForegroundColor Green
 }
 
@@ -192,6 +237,10 @@ Write-Host "[3/5] 啟動 Ubuntu 虛擬機並開啟主機防休眠保護..." -For
 $runningNow = & $VBoxManage list runningvms | Select-String "`"$VmName`""
 if (-not $runningNow) {
     & $VBoxManage startvm "$VmName" --type gui
+    if ($LASTEXITCODE -ne 0) {
+        Start-Sleep -Seconds 3
+        & $VBoxManage startvm "$VmName" --type gui
+    }
     if ($LASTEXITCODE -ne 0) {
         Write-Host "[錯誤] 虛擬機啟動失敗，請檢查 VirtualBox 錯誤訊息。" -ForegroundColor Red
         exit 1
@@ -289,6 +338,11 @@ if (-not $isFirstBoot -and $sshExe -and $scpExe -and $tmpKey) {
                 if (Test-Path $src) { & $scpExe @scpArgs $src "ubuntu@127.0.0.1:/opt/smart-weather-home/$f" 2>$null | Out-Null }
             }
             & $scpExe @scpArgs -r (Join-Path $AppDir "services") (Join-Path $AppDir "templates") (Join-Path $AppDir "static") "ubuntu@127.0.0.1:/opt/smart-weather-home/" 2>$null | Out-Null
+            $vmTunnelLocal = Join-Path $ToolRoot "vm_deploy\vm_tunnel.sh"
+            if (Test-Path $vmTunnelLocal) {
+                & $scpExe @scpArgs $vmTunnelLocal "ubuntu@127.0.0.1:/opt/smart-weather-home/vm_deploy/vm_tunnel.sh" 2>$null | Out-Null
+                & $sshExe @sshArgs ubuntu@127.0.0.1 "chmod +x /opt/smart-weather-home/vm_deploy/vm_tunnel.sh" 2>$null | Out-Null
+            }
             & $sshExe @sshArgs ubuntu@127.0.0.1 "sudo systemctl restart smart-home-web.service" 2>$null | Out-Null
             Start-Sleep -Seconds 2
             Write-Host "      ✅ 已同步最新程式碼至 Ubuntu 虛擬機並重載完成！" -ForegroundColor Green
