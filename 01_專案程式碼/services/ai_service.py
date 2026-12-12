@@ -58,12 +58,80 @@ def _has_weather_request(msg: str) -> bool:
     return any(k in low for k in ("天氣", "氣象", "預報", "下雨", "帶傘", "pm2.5", "pm25", "空氣"))
 
 
+def _parse_zh_number(token: str | None) -> int | None:
+    """Parse Arabic digits or spoken Traditional Chinese numbers (0~59) into an integer."""
+    if not token:
+        return None
+    s = str(token).strip()
+    if not s:
+        return None
+    if s.isdigit():
+        return int(s)
+    if s == "半":
+        return 30
+    digits = {"零": 0, "〇": 0, "一": 1, "二": 2, "兩": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+    if s in digits:
+        return digits[s]
+    if s == "十":
+        return 10
+    if "十" in s:
+        parts = s.split("十", 1)
+        tens = digits.get(parts[0], 1) if parts[0] else 1
+        ones = digits.get(parts[1], 0) if parts[1] else 0
+        return tens * 10 + ones
+    return None
+
+
+def _extract_advance_minutes(msg: str) -> int:
+    """Extract advance-reminder offset in minutes (e.g. '10分鐘前', '往前推20分鐘', '提早半小時')."""
+    text = msg or ""
+    # 1. Explicit minutes before / advance / push-earlier
+    m_min = re.search(
+        r"(?:(\d{1,3}|[一二兩两三四五六七八九十]+)\s*分鐘前|(?:提早|提前|往前(?:推|提早|提前|移|調)?)\s*(\d{1,3}|[一二兩两三四五六七八九十]+)\s*分鐘)",
+        text,
+    )
+    if m_min:
+        val = _parse_zh_number(m_min.group(1) or m_min.group(2))
+        if val is not None and 0 < val <= 1440:
+            return val
+    # 2. Half hour before / advance
+    if re.search(r"(?:半(?:個)?小時前|(?:提早|提前|往前(?:推|提早|提前|移|調)?)\s*半(?:個)?小時)", text):
+        return 30
+    # 3. Hours before / advance
+    m_hr = re.search(
+        r"(?:(\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:個)?小時前|(?:提早|提前|往前(?:推|提早|提前|移|調)?)\s*(\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:個)?小時)",
+        text,
+    )
+    if m_hr:
+        val = _parse_zh_number(m_hr.group(1) or m_hr.group(2))
+        if val is not None and 0 < val <= 24:
+            return val * 60
+    return 0
+
+
+def _resolve_weekday_date(now_dt: datetime, scope: str, wd_char: str) -> datetime:
+    """Resolve '(這/本/下)?(禮拜/星期/週)X' into the intended upcoming date (never past)."""
+    target_wd = WEEKDAY_MAP[wd_char]
+    cur_wd = now_dt.weekday()
+    if scope.startswith("下"):
+        # Next week's target weekday (Mon=0..Sun=6 relative to next Monday)
+        days_ahead = (7 - cur_wd) + target_wd
+    else:
+        # "這禮拜X" / "禮拜X": upcoming occurrence (0..6 days ahead)
+        days_ahead = (target_wd - cur_wd) % 7
+    return now_dt + timedelta(days=days_ahead)
+
+
 def _clean_event_title(raw_title: str) -> str:
     title = (raw_title or "").strip(" ：:，,。！？!?的")
-    # Strip trailing clauses like "然後順便發一下天氣預報" or "然後是10分鐘前的提醒"
-    title = re.sub(r"(?:然後|順便|並且|並|且).*", "", title)
-    title = re.sub(r"(?:提醒我?|幫我設.*|設一個.*|的提醒)$", "", title)
-    title = title.strip(" ：:，,。！？!?要")
+    # Strip trailing instruction clauses like "，那你可以幫我設一個1點半往前推20分鐘的鬧鐘嗎" or "然後順便發一下天氣預報"
+    title = re.sub(
+        r"(?:[，,。！？!?]|那你|你可以|請幫我|幫我設|設一個|設個|設定一個|然後|順便|並且|並|且|往前(?:推|移|調)?\d*|提前\d*|提早\d*).*",
+        "",
+        title,
+    )
+    title = re.sub(r"(?:提醒我?|幫我設.*|設一個.*|的鬧鐘|鬧鐘|的提醒)$", "", title)
+    title = title.strip(" ：:，,。！？!?要的嗎呢")
     return title or "提醒事項"
 
 
@@ -172,7 +240,7 @@ class AIService:
                         "-i",
                         str(in_path),
                         "-af",
-                        "highpass=f=80,dynaudnorm=f=150:g=15",
+                        "highpass=f=80,lowpass=f=7600,dynaudnorm=f=150:g=15",
                         "-ar",
                         "16000",
                         "-ac",
@@ -210,6 +278,7 @@ class AIService:
             form: dict[str, str] = {
                 "model": "Asr",
                 "language": "zh",
+                "temperature": "0",
                 "response_format": "json",
             }
             if use_short_prompt:
@@ -220,7 +289,7 @@ class AIService:
                 headers={"Authorization": f"Bearer {self.api_key}"},
                 files={"file": upload_file},
                 data=form,
-                timeout=20,
+                timeout=25,
             )
             if resp.status_code != 200:
                 return None, f"HTTP {resp.status_code}: {resp.text[:160]}"
@@ -234,10 +303,47 @@ class AIService:
             if info == "Asr" and (not text or len(text) <= 1):
                 retry_text, retry_info = _call_asr(use_short_prompt=False)
                 if retry_info == "Asr" and retry_text and len(retry_text) > len(text or ""):
-                    return retry_text, retry_info
+                    text, info = retry_text, retry_info
+            if info == "Asr" and text:
+                corrected = self.correct_voice_transcript(text)
+                if corrected and corrected != text:
+                    return corrected, "Asr+AI"
             return text, info
         except Exception as exc:
             return None, str(exc)
+
+    def correct_voice_transcript(self, raw_text: str) -> str:
+        """Use NKUST LLM (Furen-std) to fix Mandarin ASR homophone typos without altering meaning or numbers."""
+        src = (raw_text or "").strip()
+        if not src or len(src) < 3 or not self.api_key or not self.base_url:
+            return src
+        system_prompt = (
+            "你是台灣繁體中文語音辨識（Whisper ASR）錯別字校正員。\n"
+            "任務：根據語意與台灣日常用語，只修正明顯的同音錯別字並補上自然標點符號。\n"
+            "常見語音誤辨範例：\n"
+            "- 「下午1點半游客」→「下午1點半有課」\n"
+            "- 「幫我射一個鬧鐘」→「幫我設一個鬧鐘」\n"
+            "- 「開慧」→「開會」、「提行」→「提醒」、「出們」→「出門」、「冷器」→「冷氣」、「除濕雞」→「除濕機」\n"
+            "嚴格規則：\n"
+            "1. 絕對不可更改任何數字、時間、日期、星期幾或原意。\n"
+            "2. 絕對不可回答使用者的問題，也不要加任何解釋、引號或前綴。\n"
+            "3. 若原句已經正確無誤，原樣輸出即可。"
+        )
+        corrected, _ = self._chat(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": src},
+            ],
+            temperature=0.0,
+            timeout=15.0,
+        )
+        if not corrected:
+            return src
+        cleaned = corrected.strip().strip("「」\"'")
+        # Sanity check: reject if LLM answered the question instead of proofreading
+        if not cleaned or len(cleaned) > max(len(src) * 2 + 12, 120) or "\n" in cleaned:
+            return src
+        return cleaned
 
     def _chat(
         self,
@@ -388,14 +494,14 @@ class AIService:
             if city_cand:
                 return {"intent": "set_my_prefs", "city": city_cand, "parser": "rule_exact"}
 
-        # 1. Modify latest reminder: "幫我把提醒提早10分鐘" / "延後15分鐘" / "提前5分鐘"
-        shift_earlier = re.search(r"(?:提早|提前|往前)\s*(\d+)\s*分鐘", msg)
-        shift_later = re.search(r"(?:延後|往後|推遲|晚)\s*(\d+)\s*分鐘", msg)
-        has_future_offset = bool(re.search(r"(\d+)\s*(?:分鐘|小時|個小時)後", msg))
-        has_clock_time = bool(re.search(r"\d{1,2}\s*[:：點]\s*\d{0,2}", msg))
+        # 1. Modify latest reminder: "幫我把提醒提早10分鐘" / "延後15分鐘" / "往前推10分鐘"
+        shift_earlier = re.search(r"(?:提早|提前|往前(?:推|移|調)?)\s*(\d+)\s*分鐘", msg)
+        shift_later = re.search(r"(?:延後|往後(?:推|移|調)?|推遲|晚)\s*(\d+)\s*分鐘", msg)
+        has_future_offset = bool(re.search(r"(\d+|[一二兩两三四五六七八九十]+)\s*(?:分鐘|小時|個小時)後", msg))
+        has_clock_time = bool(re.search(r"(?:\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:[:：]\s*\d{2}|點)", msg))
 
         if (shift_earlier or shift_later) and not has_future_offset and not has_clock_time:
-            if any(k in msg for k in ("提醒", "行程", "剛剛", "把", "改", "調")):
+            if any(k in msg for k in ("提醒", "鬧鐘", "行程", "剛剛", "把", "改", "調")):
                 mins = int((shift_earlier or shift_later).group(1))
                 delta = -mins if shift_earlier else mins
                 return {
@@ -405,32 +511,30 @@ class AIService:
                 }
 
         # 2. Delete / cancel latest reminder: "取消剛剛的提醒" / "刪除最後一個提醒"
-        if any(k in msg for k in ("取消", "刪除", "刪掉")) and any(k in msg for k in ("提醒", "行程", "剛剛")):
+        if any(k in msg for k in ("取消", "刪除", "刪掉")) and any(k in msg for k in ("提醒", "鬧鐘", "行程", "剛剛")):
             return {"intent": "delete_event", "parser": "rule_exact"}
 
         # 3. Relative duration + optional advance notice:
         #    e.g. "我30分鐘後要出門，然後是10分鐘前的提醒" or "2小時後開會，提早15分鐘提醒"
         offset_mins: int | None = None
-        m_min = re.search(r"(\d+)\s*分鐘後", msg)
-        m_hr = re.search(r"(\d+)\s*(?:個)?小時後", msg)
+        m_min = re.search(r"(\d+|[一二兩两三四五六七八九十]+)\s*分鐘後", msg)
+        m_hr = re.search(r"(\d+|[一二兩两三四五六七八九十]+)\s*(?:個)?小時後", msg)
         if m_min:
-            offset_mins = int(m_min.group(1))
+            offset_mins = _parse_zh_number(m_min.group(1))
         elif m_hr:
-            offset_mins = int(m_hr.group(1)) * 60
+            hr_val = _parse_zh_number(m_hr.group(1))
+            offset_mins = (hr_val * 60) if hr_val else None
 
-        adv_mins = 0
-        m_adv = re.search(r"(?:(\d+)\s*分鐘前|(?:提早|提前)\s*(\d+)\s*分鐘)", msg)
-        if m_adv:
-            adv_mins = int(m_adv.group(1) or m_adv.group(2))
+        adv_mins = _extract_advance_minutes(msg)
 
-        if offset_mins is not None:
+        if offset_mins is not None and offset_mins > 0:
             event_dt, remind_dt = _compute_reminder_time(
                 now_dt, msg, offset_minutes=offset_mins, advance_minutes=adv_mins
             )
             assert event_dt is not None and remind_dt is not None
 
             # Extract clean title after "X分鐘後"
-            after_offset = re.split(r"\d+\s*(?:分鐘|個?小時)後", msg, maxsplit=1)[1]
+            after_offset = re.split(r"(?:\d+|[一二兩两三四五六七八九十]+)\s*(?:分鐘|個?小時)後", msg, maxsplit=1)[1]
             after_offset = re.sub(r"^(?:提醒我?|要|去)", "", after_offset.strip())
             title = _clean_event_title(after_offset)
             return {
@@ -443,36 +547,76 @@ class AIService:
                 "parser": "rule_exact",
             }
 
-        # 4. Same-day explicit clock time like "我12:40的時候要出門提醒我，然後順便發一下天氣預報"
-        m_clock = re.search(r"(?:(明天|明日|今天|今日|上午|早上|凌晨|下午|晚上|中午)\s*)?(\d{1,2})\s*[:：]\s*(\d{2})", msg)
-        if m_clock and any(k in msg for k in ("提醒", "行程", "行事曆", "設一個", "出門", "開會")):
-            prefix = m_clock.group(1) or ""
-            hour = int(m_clock.group(2))
-            minute = int(m_clock.group(3))
-            if 0 <= hour <= 23 and 0 <= minute <= 59:
-                day_offset = 1 if prefix in ("明天", "明日") else 0
-                if prefix in ("下午", "晚上") and 1 <= hour <= 11:
+        # 4a. Weekday or relative day + explicit clock time (colon OR "X點半/X點Y分"):
+        #     e.g. "我在這禮拜五的下午1點半有課，幫我設一個1點半往前推20分鐘的鬧鐘"
+        #     e.g. "明天下午三點提醒我交報告" / "下週二早上8:30開會，提早15分鐘叫我"
+        schedule_triggers = ("提醒", "鬧鐘", "叫我", "行程", "行事曆", "設一個", "設個", "幫我設", "有課", "上課", "開會", "出門", "報告", "考試", "吃藥", "看醫生", "聚餐")
+        m_day_clock = re.search(
+            r"(?:(今天|今日|明天|明日|後天|後日|大後天|(?:這|本|這個|下|下個)?(?:禮拜|星期|週|周)[一二三四五六日天])\s*的?\s*)?"
+            r"(早上|上午|中午|下午|晚上|凌晨|傍晚)?\s*"
+            r"(\d{1,2}|[一二兩两三四五六七八九十]{1,3})\s*"
+            r"(?:[:：]\s*(\d{2})|點\s*(半|\d{1,2}|[一二三四五六七八九十]{1,3})?\s*分?)",
+            msg,
+        )
+        if m_day_clock and any(k in msg for k in schedule_triggers):
+            day_token = (m_day_clock.group(1) or "").strip()
+            period = (m_day_clock.group(2) or "").strip()
+            hour = _parse_zh_number(m_day_clock.group(3))
+            if m_day_clock.group(4) is not None:
+                minute = int(m_day_clock.group(4))
+            elif m_day_clock.group(5) is not None:
+                minute = _parse_zh_number(m_day_clock.group(5))
+            else:
+                minute = 0
+
+            if hour is not None and minute is not None and 0 <= hour <= 23 and 0 <= minute <= 59:
+                if period in ("下午", "晚上", "傍晚") and 1 <= hour <= 11:
                     hour += 12
-                elif prefix in ("凌晨",) and hour == 12:
+                elif period == "中午" and 1 <= hour <= 10:
+                    hour += 12
+                elif period == "凌晨" and hour == 12:
                     hour = 0
-                elif not prefix and hour == 12 and now_dt.hour == 0:
-                    # Midnight 00:xx -> "12:40" means 00:40
+                elif not day_token and not period and hour == 12 and now_dt.hour == 0:
                     hour = 0
 
-                target_date = (now_dt + timedelta(days=day_offset)).date()
+                explicit_day = bool(day_token)
+                if day_token in ("", "今天", "今日"):
+                    target_dt_base = now_dt
+                elif day_token in ("明天", "明日"):
+                    target_dt_base = now_dt + timedelta(days=1)
+                elif day_token in ("後天", "後日"):
+                    target_dt_base = now_dt + timedelta(days=2)
+                elif day_token == "大後天":
+                    target_dt_base = now_dt + timedelta(days=3)
+                else:
+                    m_wd = re.search(r"(這|本|這個|下|下個)?(?:禮拜|星期|週|周)([一二三四五六日天])", day_token)
+                    target_dt_base = (
+                        _resolve_weekday_date(now_dt, m_wd.group(1) or "", m_wd.group(2))
+                        if m_wd
+                        else now_dt
+                    )
+
                 event_dt = datetime(
-                    target_date.year, target_date.month, target_date.day, hour, minute, tzinfo=now_dt.tzinfo
+                    target_dt_base.year,
+                    target_dt_base.month,
+                    target_dt_base.day,
+                    hour,
+                    minute,
+                    tzinfo=now_dt.tzinfo,
                 )
-                # If no day specified and time already passed earlier today, check +12h (e.g. 3:30 -> 15:30) else tomorrow
-                if day_offset == 0 and event_dt < now_dt:
-                    if not prefix and 1 <= hour <= 11 and event_dt + timedelta(hours=12) >= now_dt:
+                # If weekday matched today's weekday but time already passed, advance to next week
+                if explicit_day and re.search(r"(?:禮拜|星期|週|周)", day_token) and event_dt <= now_dt:
+                    event_dt += timedelta(days=7)
+                # If no day specified and time already passed earlier today, check +12h else tomorrow
+                elif not explicit_day and event_dt < now_dt:
+                    if not period and 1 <= hour <= 11 and event_dt + timedelta(hours=12) >= now_dt:
                         event_dt = event_dt + timedelta(hours=12)
-                    elif not prefix:
+                    elif not period or event_dt < now_dt:
                         event_dt = event_dt + timedelta(days=1)
 
                 remind_dt = event_dt - timedelta(minutes=adv_mins)
-                after_clock = msg[m_clock.end() :]
-                after_clock = re.sub(r"^(?:的時候|時|分)?(?:要|去)?", "", after_clock.strip())
+                after_clock = msg[m_day_clock.end() :]
+                after_clock = re.sub(r"^(?:的時候|時|分|整)?(?:請?幫我)?(?:提醒我?|叫我|要|去)?", "", after_clock.strip())
                 title = _clean_event_title(after_clock)
                 return {
                     "intent": "create_event",
@@ -658,14 +802,24 @@ class AIService:
 
         weekday = WEEKDAY_ZH[now_dt.weekday()]
         now_label = f"{now_dt.strftime('%Y-%m-%d %H:%M')} ({weekday})"
+        # Inject a 14-day calendar lookup table so the LLM NEVER miscalculates weekday dates!
+        cal_entries = []
+        for d in range(14):
+            dt_d = now_dt + timedelta(days=d)
+            tag = "今天" if d == 0 else ("明天" if d == 1 else ("後天" if d == 2 else ""))
+            cal_entries.append(f"{tag}{dt_d.strftime('%Y-%m-%d')}({WEEKDAY_ZH[dt_d.weekday()]})")
+        cal_table = "、".join(cal_entries)
+
         system_prompt = (
             "你是智慧生活管家的意圖解析器。請只輸出一個合法 JSON 物件，不要任何解釋或額外文字。\n"
             f"現在台灣時間（24小時制）是：{now_label}，預設城市是：{effective_city}。\n"
+            f"未來 14 天日期對照表（請直接查表，切勿心算）：{cal_table}\n"
             "可用 intent 類型：\n"
-            '1. 建立行事曆提醒：{"intent":"create_event","title":"簡短事件名稱","event_time":"YYYY-MM-DD HH:MM 或留空","offset_minutes":0,"advance_minutes":0,"include_weather":false}\n'
-            "   ★ 規則：\n"
-            "   - 若說「30分鐘後要出門，10分鐘前提醒」：填 offset_minutes=30, advance_minutes=10（不要自己加減時間，交給後端算！）\n"
-            "   - 若說明確時間如「明天下午三點提醒交報告」：填 event_time=\"YYYY-MM-DD 15:00\", offset_minutes=0, advance_minutes=0\n"
+            '1. 建立行事曆提醒／鬧鐘：{"intent":"create_event","title":"簡短事件名稱","event_time":"YYYY-MM-DD HH:MM 或留空","offset_minutes":0,"advance_minutes":0,"include_weather":false}\n'
+            "   ★ 嚴格規則：\n"
+            "   - offset_minutes 只能用於「從現在起 X 分鐘／小時後」（例：「30分鐘後出門」→ offset_minutes=30）。只要句子裡有明確日期或幾點幾分（例：「禮拜五下午1點半」），offset_minutes 必須填 0！\n"
+            "   - advance_minutes 用於「提前 / 提早 / 往前推 / X分鐘前提醒」（例：「1點半往前推20分鐘的鬧鐘」→ event_time=\"YYYY-MM-DD 13:30\", offset_minutes=0, advance_minutes=20，切勿自己加減時間，交給後端算！）\n"
+            "   - 若原句有語音同音錯字（如「下午1點半游客」實為「有課」、「射鬧鐘」實為「設鬧鐘」），title 請直接填語意正確的簡短事項名稱（如「有課」）。\n"
             "   - 若現在是凌晨 00:xx，使用者說「12:40」且未提中午，代表 00:40（不是 12:40）\n"
             "   - 若同句要求順便查/發天氣預報，include_weather 設為 true\n"
             '2. 修改最新一筆提醒時間：{"intent":"update_event","shift_minutes":-10,"new_remind_at":""}（提早填負數、延後填正數）\n'
@@ -684,7 +838,8 @@ class AIService:
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": msg},
             ],
-            temperature=0.1,
+            temperature=0.05,
+            timeout=max(20.0, float(self.timeout)),
         )
         parsed = strip_thinking_and_extract_json(raw_reply or "")
         if not parsed or "intent" not in parsed:
@@ -692,9 +847,12 @@ class AIService:
 
         intent = str(parsed.get("intent", "help"))
         if intent == "create_event":
-            offset_val = int(parsed.get("offset_minutes") or 0) or None
-            adv_val = int(parsed.get("advance_minutes") or 0)
             ev_time_str = str(parsed.get("event_time") or parsed.get("remind_at") or "").strip()
+            offset_val = int(parsed.get("offset_minutes") or 0) or None
+            # Guard: if explicit event_time is provided, NEVER let offset_minutes override it!
+            if ev_time_str and re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$", ev_time_str):
+                offset_val = None
+            adv_val = int(parsed.get("advance_minutes") or 0) or _extract_advance_minutes(msg)
             event_dt, remind_dt = _compute_reminder_time(
                 now_dt,
                 msg,

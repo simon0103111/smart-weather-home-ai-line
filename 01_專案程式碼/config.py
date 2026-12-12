@@ -65,7 +65,7 @@ class Config:
     AI_FALLBACK_MODEL: str = (
         os.getenv("AI_FALLBACK_MODEL", "Furen-omni").strip() or "Furen-omni"
     )
-    AI_TIMEOUT_SECONDS: float = float(os.getenv("AI_TIMEOUT_SECONDS", "8"))
+    AI_TIMEOUT_SECONDS: float = float(os.getenv("AI_TIMEOUT_SECONDS", "20"))
 
     CWA_API_KEY: str = os.getenv("CWA_API_KEY", "").strip()
     MOENV_API_KEY: str = os.getenv("MOENV_API_KEY", "").strip()

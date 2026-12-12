@@ -310,6 +310,42 @@ class CoreModulesTest(unittest.TestCase):
         # Running again sends 0 duplicates
         self.assertEqual(sched.check_due_events(), 0)
 
+    def test_weekday_and_advance_push_schedule_parsing(self) -> None:
+        ai = _StubAIService()
+        # Saturday 2026-12-12 22:19 -> upcoming Friday is 2026-12-18
+        now_sat = datetime(2026, 12, 12, 22, 19, tzinfo=TAIPEI_TZ)
+
+        res1 = ai.fallback_parse_intent(
+            "我在這禮拜五的下午1點半有課，那你可以幫我設一個1點半往前推20分鐘的鬧鐘嗎",
+            default_city="高雄市",
+            now_dt=now_sat,
+        )
+        self.assertEqual(res1["intent"], "create_event")
+        self.assertEqual(res1["title"], "有課")
+        self.assertEqual(res1["event_time"], "2026-12-18 13:30")
+        self.assertEqual(res1["remind_at"], "2026-12-18 13:10")
+        self.assertEqual(res1["advance_minutes"], 20)
+
+        res2 = ai.fallback_parse_intent(
+            "下禮拜二早上八點半開會，提早半小時叫我",
+            default_city="高雄市",
+            now_dt=now_sat,
+        )
+        self.assertEqual(res2["intent"], "create_event")
+        self.assertEqual(res2["title"], "開會")
+        self.assertEqual(res2["event_time"], "2026-12-15 08:30")
+        self.assertEqual(res2["remind_at"], "2026-12-15 08:00")
+        self.assertEqual(res2["advance_minutes"], 30)
+
+        res3 = ai.fallback_parse_intent(
+            "明天下午三點提醒我交報告",
+            default_city="高雄市",
+            now_dt=now_sat,
+        )
+        self.assertEqual(res3["intent"], "create_event")
+        self.assertEqual(res3["title"], "交報告")
+        self.assertEqual(res3["remind_at"], "2026-12-13 15:00")
+
 
 if __name__ == "__main__":
     unittest.main()

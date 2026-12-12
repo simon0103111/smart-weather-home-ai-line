@@ -889,7 +889,7 @@
     <span class="sc-node">當成文字指令執行並回覆</span>
   </div>
   <p style="margin-bottom:0;font-size:9pt;">
-    <strong>超加分實戰除錯故事</strong>：原本直接送 LINE 的 M4A 檔給學校 Whisper 會報 <code>HTTP 400</code>，轉 WAV 後又因為提示詞太長造成短錄音幻覺。最後用 <code>ffmpeg</code> 降噪正規化（<code>dynaudnorm</code>）＋ 極簡 4 字提示詞 <code>「繁體中文」</code>，實測 3 段真實語音辨識率直接衝上 <strong>100%</strong>！
+    <strong>超加分實戰除錯故事</strong>：原本直接送 LINE 的 M4A 檔給學校 Whisper 會報 <code>HTTP 400</code>，轉 WAV 後又因為提示詞太長造成短錄音幻覺。最後用 <code>ffmpeg</code> 帶通濾波降噪正規化（<code>highpass + lowpass + dynaudnorm</code>）＋ 極簡 4 字提示詞 <code>「繁體中文」</code>（<code>temperature=0</code>），並在 Whisper 辨識後再加入<strong>第二階段 AI 同音錯字校正（<code>Furen-std</code>）</strong>自動把如「下午1點半游客／射鬧鐘」修正為「下午1點半有課／設鬧鐘」，搭配 Python 確定性星期與「往前推 X 分鐘」精準算時與 14 天日期對照表，大幅提升長句語音與時間排程準確率！
   </p>
 </div>
 
