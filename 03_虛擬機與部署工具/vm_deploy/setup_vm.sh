@@ -16,7 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 echo "=== [1/7] 更新系統並安裝必要套件 (python3-venv, nginx, ffmpeg, sqlite3, curl) ==="
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y python3 python3-venv python3-pip nginx ffmpeg sqlite3 curl ca-certificates
+apt-get install -y python3 python3-venv python3-pip nginx ffmpeg sqlite3 curl ca-certificates fonts-noto-cjk
 
 echo "=== [2/7] 同步專案檔案至 ${APP_DIR} ==="
 mkdir -p "${APP_DIR}/vm_deploy" "${APP_DIR}/data"

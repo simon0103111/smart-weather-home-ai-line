@@ -63,18 +63,21 @@ RICH_MENU_ACTIONS: list[dict[str, Any]] = [
 
 
 def _load_cjk_font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
-    candidates = [
-        r"C:\Windows\Fonts\msjhbd.ttc",
-        r"C:\Windows\Fonts\msjh.ttc",
-        r"C:\Windows\Fonts\NotoSansTC-VF.ttf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    candidates: list[tuple[str, int]] = [
+        (r"C:\Windows\Fonts\msjhbd.ttc", 0),
+        (r"C:\Windows\Fonts\msjh.ttc", 0),
+        (r"C:\Windows\Fonts\NotoSansTC-VF.ttf", 0),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 3),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 0),
+        ("/usr/share/fonts/truetype/noto/NotoSansCJK-Bold.ttc", 3),
+        ("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 3),
+        ("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", 0),
+        ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 0),
     ]
-    for path in candidates:
+    for path, idx in candidates:
         if Path(path).exists():
             try:
-                return ImageFont.truetype(path, size=size)
+                return ImageFont.truetype(path, size=size, index=idx)
             except Exception:
                 continue
     return ImageFont.load_default()
