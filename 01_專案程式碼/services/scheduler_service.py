@@ -318,8 +318,12 @@ class SchedulerService:
             return True
 
         try:
-            r = requests.get(f"{pub_url}/health", timeout=8)
-            if 200 <= r.status_code < 300:
+            r = requests.get(
+                f"{pub_url}/health",
+                headers={"ngrok-skip-browser-warning": "true"},
+                timeout=8,
+            )
+            if 200 <= r.status_code < 300 and r.json().get("status") == "ok":
                 self._tunnel_fail_streak = 0
                 return True
         except Exception:
@@ -409,7 +413,7 @@ class SchedulerService:
         now_dt = now_taipei()
         if now_dt.hour == 4 and now_dt.minute == 0:
             self.daily_maintenance()
-        if (time.time() - self._last_tunnel_check_ts) >= 300:
+        if (time.time() - self._last_tunnel_check_ts) >= 60:
             self.check_tunnel_health()
 
     def start(self) -> None:
