@@ -346,6 +346,28 @@ class CoreModulesTest(unittest.TestCase):
         self.assertEqual(res3["title"], "交報告")
         self.assertEqual(res3["remind_at"], "2026-12-13 15:00")
 
+        res4 = ai.fallback_parse_intent(
+            "我這禮拜五有課時間是下午一點半，那我希望你可以幫我設一個行事曆，是在我上課前的20分鐘提醒我。",
+            default_city="高雄市",
+            now_dt=now_sat,
+        )
+        self.assertEqual(res4["intent"], "create_event")
+        self.assertEqual(res4["title"], "有課")
+        self.assertEqual(res4["event_time"], "2026-12-18 13:30")
+        self.assertEqual(res4["remind_at"], "2026-12-18 13:10")
+        self.assertEqual(res4["advance_minutes"], 20)
+
+        res5 = ai.fallback_parse_intent(
+            "我下禮拜五有課,時間是下午的1點半,那我希望你可以幫我設一個行事曆,是在我上課前20分鐘提醒我要上課了",
+            default_city="高雄市",
+            now_dt=now_sat,
+        )
+        self.assertEqual(res5["intent"], "create_event")
+        self.assertEqual(res5["title"], "有課")
+        self.assertEqual(res5["event_time"], "2026-12-18 13:30")
+        self.assertEqual(res5["remind_at"], "2026-12-18 13:10")
+        self.assertEqual(res5["advance_minutes"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()

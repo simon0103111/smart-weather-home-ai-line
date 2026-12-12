@@ -83,11 +83,12 @@ def _parse_zh_number(token: str | None) -> int | None:
 
 
 def _extract_advance_minutes(msg: str) -> int:
-    """Extract advance-reminder offset in minutes (e.g. '10分鐘前', '往前推20分鐘', '提早半小時')."""
+    """Extract advance-reminder offset in minutes (e.g. '10分鐘前', '上課前的20分鐘', '往前推20分鐘', '提早半小時')."""
     text = msg or ""
-    # 1. Explicit minutes before / advance / push-earlier
+    # 1. Explicit minutes before / advance / push-earlier ("10分鐘前", "前20分鐘", "前的20分鐘", "提早20分鐘", "往前推20分鐘")
     m_min = re.search(
-        r"(?:(\d{1,3}|[一二兩两三四五六七八九十]+)\s*分鐘前|(?:提早|提前|往前(?:推|提早|提前|移|調)?)\s*(\d{1,3}|[一二兩两三四五六七八九十]+)\s*分鐘)",
+        r"(?:(\d{1,3}|[一二兩两三四五六七八九十]+)\s*分鐘前"
+        r"|(?:提早|提前|往前(?:推|提早|提前|移|調)?|(?<!以)前的?)\s*(\d{1,3}|[一二兩两三四五六七八九十]+)\s*分鐘)",
         text,
     )
     if m_min:
@@ -95,11 +96,12 @@ def _extract_advance_minutes(msg: str) -> int:
         if val is not None and 0 < val <= 1440:
             return val
     # 2. Half hour before / advance
-    if re.search(r"(?:半(?:個)?小時前|(?:提早|提前|往前(?:推|提早|提前|移|調)?)\s*半(?:個)?小時)", text):
+    if re.search(r"(?:半(?:個)?小時前|(?:提早|提前|往前(?:推|提早|提前|移|調)?|(?<!以)前的?)\s*半(?:個)?小時)", text):
         return 30
     # 3. Hours before / advance
     m_hr = re.search(
-        r"(?:(\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:個)?小時前|(?:提早|提前|往前(?:推|提早|提前|移|調)?)\s*(\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:個)?小時)",
+        r"(?:(\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:個)?小時前"
+        r"|(?:提早|提前|往前(?:推|提早|提前|移|調)?|(?<!以)前的?)\s*(\d{1,2}|[一二兩两三四五六七八九十]+)\s*(?:個)?小時)",
         text,
     )
     if m_hr:
@@ -547,25 +549,28 @@ class AIService:
                 "parser": "rule_exact",
             }
 
-        # 4a. Weekday or relative day + explicit clock time (colon OR "X點半/X點Y分"):
-        #     e.g. "我在這禮拜五的下午1點半有課，幫我設一個1點半往前推20分鐘的鬧鐘"
-        #     e.g. "明天下午三點提醒我交報告" / "下週二早上8:30開會，提早15分鐘叫我"
+        # 4a. Weekday or relative day + explicit clock time (offline fallback; LLM handles complex natural speech first!):
+        #     Supports separated day & time like "我這禮拜五有課，時間是下午的1點半，上課前20分鐘提醒我"
         schedule_triggers = ("提醒", "鬧鐘", "叫我", "行程", "行事曆", "設一個", "設個", "幫我設", "有課", "上課", "開會", "出門", "報告", "考試", "吃藥", "看醫生", "聚餐")
-        m_day_clock = re.search(
-            r"(?:(今天|今日|明天|明日|後天|後日|大後天|(?:這|本|這個|下|下個)?(?:禮拜|星期|週|周)[一二三四五六日天])\s*的?\s*)?"
-            r"(早上|上午|中午|下午|晚上|凌晨|傍晚)?\s*"
+        m_clock_only = re.search(
+            r"(早上|上午|中午|下午|晚上|凌晨|傍晚)?\s*的?\s*"
             r"(\d{1,2}|[一二兩两三四五六七八九十]{1,3})\s*"
             r"(?:[:：]\s*(\d{2})|點\s*(半|\d{1,2}|[一二三四五六七八九十]{1,3})?\s*分?)",
             msg,
         )
-        if m_day_clock and any(k in msg for k in schedule_triggers):
-            day_token = (m_day_clock.group(1) or "").strip()
-            period = (m_day_clock.group(2) or "").strip()
-            hour = _parse_zh_number(m_day_clock.group(3))
-            if m_day_clock.group(4) is not None:
-                minute = int(m_day_clock.group(4))
-            elif m_day_clock.group(5) is not None:
-                minute = _parse_zh_number(m_day_clock.group(5))
+        if m_clock_only and any(k in msg for k in schedule_triggers):
+            # Search for day/weekday anywhere in the sentence (even if separated by "有課，時間是...")
+            m_day_any = re.search(
+                r"(今天|今日|明天|明日|後天|後日|大後天|(?:這|本|這個|下|下個)?(?:禮拜|星期|週|周)[一二三四五六日天])",
+                msg,
+            )
+            day_token = (m_day_any.group(1) if m_day_any else "").strip()
+            period = (m_clock_only.group(1) or "").strip()
+            hour = _parse_zh_number(m_clock_only.group(2))
+            if m_clock_only.group(3) is not None:
+                minute = int(m_clock_only.group(3))
+            elif m_clock_only.group(4) is not None:
+                minute = _parse_zh_number(m_clock_only.group(4))
             else:
                 minute = 0
 
@@ -615,9 +620,24 @@ class AIService:
                         event_dt = event_dt + timedelta(days=1)
 
                 remind_dt = event_dt - timedelta(minutes=adv_mins)
-                after_clock = msg[m_day_clock.end() :]
+                # Extract title: check text after clock first, then text between day and clock (e.g. "這禮拜五[有課]時間是下午1點半")
+                after_clock = msg[m_clock_only.end() :]
                 after_clock = re.sub(r"^(?:的時候|時|分|整)?(?:請?幫我)?(?:提醒我?|叫我|要|去)?", "", after_clock.strip())
-                title = _clean_event_title(after_clock)
+                cand_after = _clean_event_title(after_clock)
+                title = cand_after
+                if (
+                    cand_after == "提醒事項"
+                    or any(w in cand_after for w in ("我希望", "那我", "你可以", "幫我"))
+                ) and m_day_any and m_day_any.end() < m_clock_only.start():
+                    mid = msg[m_day_any.end() : m_clock_only.start()]
+                    mid = re.sub(r"(?:時間是|的時間|的時候|在|是|的).*$", "", mid).strip(" ，,。的")
+                    if mid:
+                        title = _clean_event_title(mid)
+
+                # Mark as "rule_schedule" (not "rule_exact") when sentence is complex so LLM refines title & semantics first!
+                is_simple_colon = bool(
+                    not explicit_day and m_clock_only.group(3) is not None and len(msg) <= 28
+                )
                 return {
                     "intent": "create_event",
                     "title": title,
@@ -625,7 +645,7 @@ class AIService:
                     "remind_at": remind_dt.strftime("%Y-%m-%d %H:%M"),
                     "advance_minutes": adv_mins,
                     "include_weather": _has_weather_request(msg),
-                    "parser": "rule_exact",
+                    "parser": "rule_exact" if is_simple_colon else "rule_schedule",
                 }
 
         return None
@@ -802,26 +822,32 @@ class AIService:
 
         weekday = WEEKDAY_ZH[now_dt.weekday()]
         now_label = f"{now_dt.strftime('%Y-%m-%d %H:%M')} ({weekday})"
-        # Inject a 14-day calendar lookup table so the LLM NEVER miscalculates weekday dates!
+        # Inject a 14-day calendar lookup table with explicit week labels (本週 / 下週 / 下下週)
+        cur_mon = (now_dt - timedelta(days=now_dt.weekday())).date()
         cal_entries = []
         for d in range(14):
             dt_d = now_dt + timedelta(days=d)
-            tag = "今天" if d == 0 else ("明天" if d == 1 else ("後天" if d == 2 else ""))
-            cal_entries.append(f"{tag}{dt_d.strftime('%Y-%m-%d')}({WEEKDAY_ZH[dt_d.weekday()]})")
+            wk_diff = (dt_d.date() - cur_mon).days // 7
+            wk_tag = "本週" if wk_diff == 0 else ("下週" if wk_diff == 1 else "下下週")
+            rel_tag = "今天" if d == 0 else ("明天" if d == 1 else ("後天" if d == 2 else ""))
+            wd_short = WEEKDAY_ZH[dt_d.weekday()][-1]
+            cal_entries.append(f"{rel_tag}{dt_d.strftime('%Y-%m-%d')}({wk_tag}{wd_short})")
         cal_table = "、".join(cal_entries)
 
         system_prompt = (
-            "你是智慧生活管家的意圖解析器。請只輸出一個合法 JSON 物件，不要任何解釋或額外文字。\n"
+            "你是台灣智慧生活管家的精準意圖解析器。請只輸出一個合法 JSON 物件，不要任何解釋或額外文字。\n"
             f"現在台灣時間（24小時制）是：{now_label}，預設城市是：{effective_city}。\n"
-            f"未來 14 天日期對照表（請直接查表，切勿心算）：{cal_table}\n"
+            f"未來 14 天日期對照表（請直接查表，切勿自己心算日期）：\n{cal_table}\n"
             "可用 intent 類型：\n"
-            '1. 建立行事曆提醒／鬧鐘：{"intent":"create_event","title":"簡短事件名稱","event_time":"YYYY-MM-DD HH:MM 或留空","offset_minutes":0,"advance_minutes":0,"include_weather":false}\n'
+            '1. 建立行事曆提醒／鬧鐘：{"intent":"create_event","title":"簡短明確的事件名稱(2~12字)","event_time":"YYYY-MM-DD HH:MM 或留空","offset_minutes":0,"advance_minutes":0,"include_weather":false}\n'
             "   ★ 嚴格規則：\n"
-            "   - offset_minutes 只能用於「從現在起 X 分鐘／小時後」（例：「30分鐘後出門」→ offset_minutes=30）。只要句子裡有明確日期或幾點幾分（例：「禮拜五下午1點半」），offset_minutes 必須填 0！\n"
-            "   - advance_minutes 用於「提前 / 提早 / 往前推 / X分鐘前提醒」（例：「1點半往前推20分鐘的鬧鐘」→ event_time=\"YYYY-MM-DD 13:30\", offset_minutes=0, advance_minutes=20，切勿自己加減時間，交給後端算！）\n"
-            "   - 若原句有語音同音錯字（如「下午1點半游客」實為「有課」、「射鬧鐘」實為「設鬧鐘」），title 請直接填語意正確的簡短事項名稱（如「有課」）。\n"
-            "   - 若現在是凌晨 00:xx，使用者說「12:40」且未提中午，代表 00:40（不是 12:40）\n"
-            "   - 若同句要求順便查/發天氣預報，include_weather 設為 true\n"
+            "   - title 必須是「具體要做的事」（例：「上課」「開會」「交報告」「吃藥」「出門」），絕不可填「那我希望」「幫我設」「提醒」等廢話！\n"
+            "   - 請直接對照上方 14 天日期表填入正確的 YYYY-MM-DD 與 24 小時制 HH:MM（下午1點半 = 13:30，晚上8點 = 20:00）。\n"
+            "   - 若今天已過該星期幾（例如今天週六，使用者說「這禮拜五」或「下禮拜五」），一律查表取「未來最近的那個星期五」。\n"
+            "   - offset_minutes 只能用於「從現在起 X 分鐘／小時後」（例：「30分鐘後出門」→ offset_minutes=30）。只要句子裡有明確日期或幾點幾分，offset_minutes 必須填 0！\n"
+            "   - advance_minutes 用於所有提前提醒說法：「上課前20分鐘」「上課前的20分鐘」「往前推20分鐘」「提早半小時」「10分鐘前」→ event_time 填原訂活動時間（如 13:30），advance_minutes 填 20（切勿自己減時間，交給後端精準減法！）。\n"
+            "   - 若現在是凌晨 00:xx，使用者說「12:40」且未提中午，代表 00:40（不是 12:40）。\n"
+            "   - 若同句要求順便查/發天氣預報，include_weather 設為 true。\n"
             '2. 修改最新一筆提醒時間：{"intent":"update_event","shift_minutes":-10,"new_remind_at":""}（提早填負數、延後填正數）\n'
             '3. 取消最新一筆提醒：{"intent":"delete_event"}\n'
             '4. 查詢天氣/空氣/穿衣：{"intent":"query_weather","city":"官方縣市名(含市或縣，用臺不用台)","day":"today或tomorrow","question":"原問題"}\n'
@@ -849,7 +875,7 @@ class AIService:
         if intent == "create_event":
             ev_time_str = str(parsed.get("event_time") or parsed.get("remind_at") or "").strip()
             offset_val = int(parsed.get("offset_minutes") or 0) or None
-            # Guard: if explicit event_time is provided, NEVER let offset_minutes override it!
+            # Guard 1: if explicit event_time is provided, NEVER let offset_minutes override it!
             if ev_time_str and re.match(r"^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}$", ev_time_str):
                 offset_val = None
             adv_val = int(parsed.get("advance_minutes") or 0) or _extract_advance_minutes(msg)
@@ -862,6 +888,26 @@ class AIService:
             )
             if event_dt is None or remind_dt is None:
                 return rule_result
+            # Guard 2: Verify AM/PM when user explicitly said 下午/晚上/傍晚 near the clock time
+            if offset_val is None and 1 <= event_dt.hour <= 11 and any(k in msg for k in ("下午", "晚上", "傍晚")) and not any(k in msg for k in ("早上", "上午", "凌晨")):
+                event_dt = event_dt.replace(hour=event_dt.hour + 12)
+                remind_dt = event_dt - timedelta(minutes=adv_val)
+            # Guard 3: If user mentioned a single specific weekday and LLM's date landed on a different weekday, snap to rule_schedule's exact date!
+            wd_matches = re.findall(r"(?:這|本|這個|下|下個)?(?:禮拜|星期|週|周)([一二三四五六日天])", msg)
+            if len(wd_matches) == 1 and event_dt.weekday() != WEEKDAY_MAP[wd_matches[0]]:
+                m_wd_full = re.search(r"(這|本|這個|下|下個)?(?:禮拜|星期|週|周)([一二三四五六日天])", msg)
+                if m_wd_full:
+                    fixed_day = _resolve_weekday_date(now_dt, m_wd_full.group(1) or "", m_wd_full.group(2))
+                    event_dt = event_dt.replace(year=fixed_day.year, month=fixed_day.month, day=fixed_day.day)
+                    if event_dt <= now_dt:
+                        event_dt += timedelta(days=7)
+                    remind_dt = event_dt - timedelta(minutes=adv_val)
+            # Guard 4: Detect if LLM accidentally pre-subtracted advance_minutes from event_time
+            if adv_val > 0 and rule_result.get("intent") == "create_event" and rule_result.get("event_time"):
+                rule_ev = datetime.strptime(rule_result["event_time"], "%Y-%m-%d %H:%M").replace(tzinfo=now_dt.tzinfo)
+                if event_dt == rule_ev - timedelta(minutes=adv_val):
+                    event_dt = rule_ev
+                    remind_dt = event_dt - timedelta(minutes=adv_val)
             return {
                 "intent": "create_event",
                 "title": _clean_event_title(str(parsed.get("title") or "提醒事項")),

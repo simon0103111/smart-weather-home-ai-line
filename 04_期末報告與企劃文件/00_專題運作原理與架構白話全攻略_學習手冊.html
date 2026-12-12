@@ -914,7 +914,7 @@
     <span class="sc-node">卡片附 [💤延後10分] [🗑️刪除]</span>
   </div>
   <p style="margin-bottom:0;font-size:9pt;">
-    因為純 AI 算時間加減常算錯，我們改成由 Python 確定性程式精算相對時間、凌晨 <code>12:40</code> 防呆、提早修改最新行程以及每天（<code>daily</code>）／每週（<code>weekly</code>）自動續排下一次提醒。
+    因為純 AI 算時間加減常算錯、而純正規表示式又難處理長口語句，我們採用<strong>「AI 語意理解 ＋ Python 確定性日期算數與 4 道防呆校驗」</strong>混合架構：由 <code>Furen-std</code> 對照 14 天日期表精準抓出事件名稱、日期、時間與提前分鐘數，再由 Python 驗證星期／上下午／提前減法（支援凌晨 <code>12:40</code> 防呆、<code>上課前20分鐘</code>、<code>往前推20分鐘</code> 與每天 <code>daily</code>／每週 <code>weekly</code> 重複提醒）。
   </p>
 </div>
 
