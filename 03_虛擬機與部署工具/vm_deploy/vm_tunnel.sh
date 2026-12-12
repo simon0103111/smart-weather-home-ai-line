@@ -3,9 +3,10 @@ set -euo pipefail
 
 # Runs inside Ubuntu 22.04 VM as smart-home-tunnel.service
 # Priority:
-#   1. cloudflared quick tunnel first (wait up to 20s; ignore api.trycloudflare.com)
-#   2. ngrok fallback (if cloudflared fails/429/times out and NGROK_AUTHTOKEN is set)
-#   3. localhost.run SSH tunnel fallback (when outbound TCP 22 is allowed)
+#   1. Tailscale Funnel (fixed .ts.net HTTPS, zero warning page, zero 20k cap, ultra-stable)
+#   2. cloudflared quick tunnel (wait up to 20s; ignore api.trycloudflare.com)
+#   3. ngrok fallback (if NGROK_AUTHTOKEN is set in .env)
+#   4. localhost.run SSH tunnel fallback (when outbound TCP 22 is allowed)
 
 APP_DIR="/opt/smart-weather-home"
 DATA_DIR="${APP_DIR}/data"
@@ -40,7 +41,46 @@ publish_url() {
     -d "{\"public_web_url\":\"${url}\",\"auto_sync_webhook\":true}" || true
 }
 
-# Priority 1: Try Cloudflare Quick Tunnel first (wait up to 20s, ignore api.trycloudflare.com)
+# Priority 1: Tailscale Funnel (if installed, logged in, and Funnel enabled)
+if command -v tailscale >/dev/null 2>&1; then
+  TS_HOST="$(tailscale status --json 2>/dev/null | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("Self") or {}).get("DNSName","").rstrip("."))' 2>/dev/null || true)"
+  if [ -n "${TS_HOST}" ]; then
+    TS_FUNNEL_OUT="$(tailscale funnel status 2>/dev/null || true)"
+    if [[ "${TS_FUNNEL_OUT}" != *"Funnel on"* ]]; then
+      timeout 12 sudo tailscale funnel --bg 80 >> "${LOG_FILE}" 2>&1 || true
+      TS_FUNNEL_OUT="$(tailscale funnel status 2>/dev/null || true)"
+    fi
+    if [[ "${TS_FUNNEL_OUT}" == *"Funnel on"* ]]; then
+      TS_URL="https://${TS_HOST}"
+      # Wait up to 20s for TLS certificate & Funnel edge routing to return 200 /health
+      TS_OK=0
+      for _ in $(seq 1 10); do
+        TS_HEALTH="$(curl -fsS -m 5 "${TS_URL}/health" 2>/dev/null || true)"
+        if [[ "${TS_HEALTH}" == *'"status"'* ]]; then
+          TS_OK=1
+          break
+        fi
+        sleep 2
+      done
+      if [ "${TS_OK}" -eq 1 ]; then
+        echo "[VM Tunnel] Tailscale Funnel active: ${TS_URL}" >> "${LOG_FILE}"
+        publish_url "${TS_URL}"
+        # Keep service running while Funnel remains enabled
+        while true; do
+          TS_CHK="$(tailscale funnel status 2>/dev/null || true)"
+          if [[ "${TS_CHK}" != *"Funnel on"* ]]; then
+            break
+          fi
+          sleep 30
+        done
+        echo "[VM Tunnel] Tailscale Funnel stopped; restarting..." >&2
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+# Priority 2: Try Cloudflare Quick Tunnel (wait up to 20s, ignore api.trycloudflare.com)
 cloudflared tunnel --no-autoupdate --protocol http2 --url http://127.0.0.1:80 > "${LOG_FILE}" 2>&1 &
 CF_PID=$!
 trap 'kill "${CF_PID}" 2>/dev/null || true' EXIT INT TERM
@@ -67,7 +107,7 @@ fi
 kill "${CF_PID}" 2>/dev/null || true
 wait "${CF_PID}" 2>/dev/null || true
 
-# Priority 2: Automatic fallback to ngrok (zero Cloudflare 429!)
+# Priority 3: Automatic fallback to ngrok (zero Cloudflare 429!)
 NGROK_TOKEN="$(read_env_val NGROK_AUTHTOKEN)"
 NGROK_DOM="$(read_env_val NGROK_DOMAIN | sed -E 's#^https?://##; s#/+$##')"
 
@@ -120,7 +160,7 @@ if [ -n "${NGROK_TOKEN}" ]; then
   wait "${TUN_PID}" 2>/dev/null || true
 fi
 
-# Priority 3: localhost.run fallback (works when outbound TCP 22 is allowed)
+# Priority 4: localhost.run fallback (works when outbound TCP 22 is allowed)
 echo "[VM Tunnel] Trying localhost.run fallback..." >> "${LOG_FILE}"
 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=8 \
   -o ServerAliveInterval=30 -o ExitOnForwardFailure=yes -T -R 80:127.0.0.1:80 nokey@localhost.run \

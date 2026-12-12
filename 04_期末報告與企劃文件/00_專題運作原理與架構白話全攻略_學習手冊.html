@@ -861,7 +861,7 @@
     <span class="sc-node">VM 自動開通道＋同步 LINE</span>
   </div>
   <p style="margin-bottom:0;font-size:9pt;">
-    腳本會先查 Windows 登錄檔（不管 VirtualBox 裝在 C 槽還是 D 槽都找得到；沒裝就自動開啟隨身碟裡的安裝檔）。接著掛載隨身碟裡的 <code>SmartWeatherHome-VM</code>，<strong>自動將 <code>seed.iso</code> 修正為當下磁碟代號</strong>、並自動偵測 Windows 核心隔離／Hyper-V 套用 <strong>VirtualBox NEM 穩定相容設定（1 vCPU + Hyper-V + Ubuntu <code>acpi_pm</code> 精準時鐘）</strong>避免開機卡住或登入跳回。開機後把本機 <code>8080</code> 埠轉接到 VM 的 <code>80</code> 埠，透過 SSH 同步最新程式碼（絕不覆蓋 VM 的資料庫），並讓 VM 內建的 <code>smart-home-tunnel.service</code> 依序執行<strong>三層自動穿透備援（優先 Cloudflare → 遇 429／逾時自動切換固定網址 ngrok → localhost.run）</strong>且同步更新至 LINE 後台，最後自動開瀏覽器顯示 <code>http://127.0.0.1:8080</code>！
+    腳本會先查 Windows 登錄檔（不管 VirtualBox 裝在 C 槽還是 D 槽都找得到；沒裝就自動開啟隨身碟裡的安裝檔）。接著掛載隨身碟裡的 <code>SmartWeatherHome-VM</code>，<strong>自動將 <code>seed.iso</code> 修正為當下磁碟代號</strong>、並自動偵測 Windows 核心隔離／Hyper-V 套用 <strong>VirtualBox NEM 穩定相容設定（1 vCPU + Hyper-V + Ubuntu <code>acpi_pm</code> 精準時鐘）</strong>避免開機卡住或登入跳回。開機後把本機 <code>8080</code> 埠轉接到 VM 的 <code>80</code> 埠，透過 SSH 同步最新程式碼（絕不覆蓋 VM 的資料庫），並讓 VM 內建的 <code>smart-home-tunnel.service</code> 依序執行<strong>四層自動穿透備援（優先 Tailscale Funnel 永久免費固定 <code>.ts.net</code> 無警告頁網址 → Cloudflare → 固定網址 ngrok → localhost.run）</strong>且同步更新至 LINE 後台，最後自動開瀏覽器顯示 <code>http://127.0.0.1:8080</code>！
   </p>
 </div>
 

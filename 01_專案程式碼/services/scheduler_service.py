@@ -318,14 +318,21 @@ class SchedulerService:
             return True
 
         try:
-            r = requests.get(
-                f"{pub_url}/health",
-                headers={"ngrok-skip-browser-warning": "true"},
-                timeout=8,
-            )
-            if 200 <= r.status_code < 300 and r.json().get("status") == "ok":
-                self._tunnel_fail_streak = 0
-                return True
+            # Zero-quota local check when using ngrok so watchdog never consumes monthly ngrok requests
+            if "ngrok" in pub_url.lower():
+                r_ng = requests.get("http://127.0.0.1:4040/api/tunnels", timeout=4)
+                if 200 <= r_ng.status_code < 300 and pub_url in r_ng.text:
+                    self._tunnel_fail_streak = 0
+                    return True
+            else:
+                r = requests.get(
+                    f"{pub_url}/health",
+                    headers={"ngrok-skip-browser-warning": "true"},
+                    timeout=8,
+                )
+                if 200 <= r.status_code < 300 and r.json().get("status") == "ok":
+                    self._tunnel_fail_streak = 0
+                    return True
         except Exception:
             pass
 
